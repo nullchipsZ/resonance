@@ -1,15 +1,163 @@
--- ON start: load Infinite Yield before the Resonance script.
-pcall(function()
-    loadstring(game:HttpGet("https://raw.githubusercontent.com/EdgeIY/infiniteyield/master/source"))()
-end)
-
 local sources = {}
 sources.Intro = [====[
 local Intro = {}
 
 function Intro.Play()
-    -- Intro animation disabled: skip splash screen and load library immediately
-    return true
+    local gui
+    local watchdog
+    local tweens = {}
+    local closed = false
+
+    local function close()
+        if closed then return end
+        closed = true
+        for _, tween in ipairs(tweens) do
+            pcall(function() tween:Cancel() end)
+        end
+        if gui then pcall(function() gui:Destroy() end) end
+    end
+
+    local ok, message = xpcall(function()
+        local TweenService = game:GetService("TweenService")
+        local Players = game:GetService("Players")
+        gui = Instance.new("ScreenGui")
+        gui.Name = "ResonanceIntro"
+        gui.ResetOnSpawn = false
+        gui.IgnoreGuiInset = true
+        gui.DisplayOrder = 2147483000
+        gui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+        pcall(function() gui.ScreenInsets = Enum.ScreenInsets.None end)
+
+        local protect = protect_gui or protectgui or (syn and syn.protect_gui)
+        if type(protect) == "function" then pcall(protect, gui) end
+        local parented = false
+        local getRoot = gethui or get_hidden_gui
+        if type(getRoot) == "function" then
+            parented = pcall(function()
+                local parent = getRoot()
+                assert(parent, "GUI root unavailable")
+                gui.Parent = parent
+            end)
+        end
+        if not parented then
+            parented = pcall(function() gui.Parent = game:GetService("CoreGui") end)
+        end
+        if not parented then
+            local player = Players.LocalPlayer
+            local parent = player and player:WaitForChild("PlayerGui", 3)
+            assert(parent, "Intro GUI parent unavailable")
+            gui.Parent = parent
+        end
+
+        watchdog = task.delay(20, function()
+            watchdog = nil
+            close()
+        end)
+
+        local shade = Instance.new("Frame")
+        shade.Name = "Shade"
+        shade.Size = UDim2.fromScale(1, 1)
+        shade.BackgroundColor3 = Color3.fromRGB(3, 4, 10)
+        shade.BackgroundTransparency = 1
+        shade.BorderSizePixel = 0
+        shade.Active = true
+        shade.Parent = gui
+
+        local center = Instance.new("Frame")
+        center.Name = "Title"
+        center.AnchorPoint = Vector2.new(0.5, 0.5)
+        center.Position = UDim2.new(0.5, 0, 0.5, 18)
+        center.Size = UDim2.new(0.9, 0, 0.2, 0)
+        center.BackgroundTransparency = 1
+        center.Parent = shade
+        local bounds = Instance.new("UISizeConstraint")
+        bounds.MaxSize = Vector2.new(1100, 150)
+        bounds.Parent = center
+
+        local function animate(object, duration, properties)
+            if closed then return end
+            local tween = TweenService:Create(object, TweenInfo.new(duration, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut), properties)
+            tweens[#tweens + 1] = tween
+            tween:Play()
+        end
+
+        local function label(name, zindex)
+            local text = Instance.new("TextLabel")
+            text.Name = name
+            text.Size = UDim2.fromScale(1, 1)
+            text.BackgroundTransparency = 1
+            text.Text = "7min crack"
+            text.Font = Enum.Font.GothamBold
+            text.TextScaled = true
+            text.TextWrapped = true
+            text.TextColor3 = Color3.fromRGB(255, 255, 255)
+            text.TextTransparency = 1
+            text.TextStrokeTransparency = 1
+            text.ZIndex = zindex
+            text.Parent = center
+            local limit = Instance.new("UITextSizeConstraint")
+            limit.MinTextSize = 16
+            limit.MaxTextSize = 40
+            limit.Parent = text
+            return text
+        end
+
+        local strokes = {}
+        local softGlow = {0.995, 0.985, 0.97, 0.945, 0.905, 0.84, 0.73, 0.48, 0.2}
+        local brightGlow = {0.987, 0.975, 0.955, 0.925, 0.87, 0.78, 0.64, 0.36, 0.08}
+        for i, width in ipairs({30, 24, 19, 15, 11, 8, 5, 3, 1}) do
+            local glow = label("Glow" .. i, i)
+            local stroke = Instance.new("UIStroke")
+            stroke.Color = Color3.fromRGB(100 + i * 13, 122 + i * 14, 255)
+            stroke.Thickness = width
+            stroke.Transparency = 1
+            stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual
+            stroke.Parent = glow
+            strokes[#strokes + 1] = stroke
+        end
+        local title = label("Text", 12)
+        local gradient = Instance.new("UIGradient")
+        gradient.Color = ColorSequence.new({
+            ColorSequenceKeypoint.new(0, Color3.fromRGB(156, 217, 255)),
+            ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 255, 255)),
+            ColorSequenceKeypoint.new(1, Color3.fromRGB(186, 164, 255)),
+        })
+        gradient.Parent = title
+
+        animate(shade, 1.6, {BackgroundTransparency = 0.05})
+        task.wait(0.6)
+        if closed then return end
+        animate(title, 1.8, {TextTransparency = 0})
+        animate(center, 2.4, {Position = UDim2.fromScale(0.5, 0.5)})
+        for i, stroke in ipairs(strokes) do
+            animate(stroke, 1.8, {Transparency = softGlow[i]})
+        end
+        task.wait(1.8)
+        if closed then return end
+        for _ = 1, 2 do
+            for i, stroke in ipairs(strokes) do
+                animate(stroke, 1.2, {Transparency = brightGlow[i]})
+            end
+            task.wait(1.2)
+            if closed then return end
+            for i, stroke in ipairs(strokes) do
+                animate(stroke, 1.2, {Transparency = softGlow[i]})
+            end
+            task.wait(1.2)
+            if closed then return end
+        end
+        animate(title, 1.4, {TextTransparency = 1})
+        animate(center, 1.8, {Position = UDim2.new(0.5, 0, 0.5, -6)})
+        for _, stroke in ipairs(strokes) do animate(stroke, 1.4, {Transparency = 1}) end
+        task.wait(0.8)
+        if closed then return end
+        animate(shade, 1.4, {BackgroundTransparency = 1})
+        task.wait(1.4)
+    end, function(err) return tostring(err) end)
+
+    if watchdog then pcall(task.cancel, watchdog) end
+    close()
+    return ok, message
 end
 
 return Intro
@@ -366,9 +514,9 @@ local Templates = {
         ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
     },
 
-    Window = {
-        Title = "No Title",
-        Footer = "No Footer",
+Window = {
+    Title = "제목 없음",
+    Footer = "푸터 없음",
 
         Position = UDim2.fromOffset(6, 6),
         Size = UDim2.fromOffset(720, 600),
@@ -433,11 +581,11 @@ local Templates = {
             IndicatorHeight = 20,
         },
     },
-    Groupbox = {
-        Side = 1,
-        Name = "Groupbox",
-        IconName = nil,
-        Description = nil,
+Groupbox = {
+    Side = 1,
+    Name = "그룹박스",
+    IconName = nil,
+    Description = nil,
         Visible = true,
         Collapsed = false,
         DisableCollapsing = false,
@@ -452,15 +600,15 @@ local Templates = {
         MaxPopOutHeight = nil,
         PopOutWidth = nil,
     },
-    Dialog = {
-        Title = "Dialog",
-        Description = "Description",
-        AutoDismiss = true,
+Dialog = {
+    Title = "대화상자",
+    Description = "설명",
+    AutoDismiss = true,
         OutsideClickDismiss = true,
         FooterButtons = {}
     },
-    Loading = {
-        Title = "mspaint",
+Loading = {
+    Title = "로딩 중",
         Icon = 95816097006870,
         IconSize = UDim2.fromOffset(30, 30),
 
@@ -481,9 +629,9 @@ local Templates = {
         ContentWidth = 450,
         SidebarWidth = 250,
     },
-    Toggle = {
-        Text = "Toggle",
-        Default = false,
+Toggle = {
+    Text = "토글",
+    Default = false,
 
         Callback = function() end,
         Changed = function() end,
@@ -492,9 +640,9 @@ local Templates = {
         Disabled = false,
         Visible = true,
     },
-    Input = {
-        Text = "Input",
-        Default = "",
+Input = {
+    Text = "입력",
+    Default = "",
         Finished = false,
         Numeric = false,
         ClearTextOnFocus = true,
@@ -510,9 +658,9 @@ local Templates = {
         Disabled = false,
         Visible = true,
     },
-    Slider = {
-        Text = "Slider",
-        Default = 0,
+Slider = {
+    Text = "슬라이더",
+    Default = 0,
         Min = 0,
         Max = 100,
         Rounding = 0,
@@ -578,19 +726,19 @@ local Templates = {
         Visible = true,
     },
 
-    KeyPicker = {
-        Text = "KeyPicker",
+KeyPicker = {
+    Text = "키 설정",
 
-        Default = "None",
-        DefaultModifiers = {},
+    Default = "없음",
+    DefaultModifiers = {},
 
-        Blacklisted = {},
-        BlacklistedModifiers = {},
-        Whitelisted = {},
-        WhitelistedModifiers = {},
+    Blacklisted = {},
+    BlacklistedModifiers = {},
+    Whitelisted = {},
+    WhitelistedModifiers = {},
 
-        Mode = "Toggle",
-        Modes = { "Always", "Toggle", "Hold" },
+    Mode = "토글",
+    Modes = { "항상", "토글", "누르고 있기" },
         SyncToggleState = false,
 
         Callback = function() end,
@@ -626,8 +774,6 @@ local SchemeReplaceAlias = {
     WhiteColor = "White",
     DarkColor = "Dark"
 }
-
-local TextBoundsCache = {}
 
 local SchemeAlias = {
     Red = "RedColor",
@@ -737,36 +883,6 @@ local function StopTween(Tween: TweenBase, Destroy: boolean?)
     if Destroy == true then
         pcall(Tween.Destroy, Tween)
     end
-end
-
-local ActiveTweens = setmetatable({}, { __mode = "k" })
-
-function Library:Tween(Object: GuiObject, TweenInfo: TweenInfo, Properties: { [string]: any }): TweenBase?
-    if not Object then
-        return nil
-    end
-
-    local Existing = ActiveTweens[Object]
-    if Existing then
-        Existing:Cancel()
-        ActiveTweens[Object] = nil
-    end
-
-    local Tween = TweenService:Create(Object, TweenInfo, Properties)
-    ActiveTweens[Object] = Tween
-
-    local Connection
-    Connection = Tween.Completed:Connect(function()
-        if ActiveTweens[Object] == Tween then
-            ActiveTweens[Object] = nil
-        end
-        if Connection then
-            Connection:Disconnect()
-        end
-    end)
-
-    Tween:Play()
-    return Tween
 end
 
 local function Trim(Text: string)
@@ -1445,8 +1561,6 @@ function Library:SetDPIScale(DPIScale: number)
     Library.DPIScale = DPIScale / 100
     Library.MinSize = Library.OriginalMinSize * Library.DPIScale
 
-    table.clear(TextBoundsCache)
-
     for _, UIScale in Library.Scales do
         UIScale.Scale = Library.DPIScale - (tonumber(Library.ScalesOffset[UIScale]) or 0)
     end
@@ -1715,8 +1829,7 @@ local Cursor
 local CursorCross
 local InnerCross = {}
 local CursorCustomImage
-
-if Library.ShowCustomCursor then
+do
     Cursor = New("Frame", {
         AnchorPoint = Vector2.new(0.5, 0.5),
         BackgroundTransparency = 1,
@@ -1830,7 +1943,6 @@ end
 Library.Cursor = {}
 
 function Library.Cursor:ResetCross()
-    if not Cursor then return end
     for _, Inner in InnerCross do
         Library.Registry[Inner].BackgroundColor3 = "WhiteColor"
         Inner.BackgroundColor3 = Library.Scheme.WhiteColor
@@ -1838,16 +1950,18 @@ function Library.Cursor:ResetCross()
 end
 
 function Library.Cursor:ResetIcon()
-    if not Cursor then return end
     CursorCross.Visible = true
     CursorCustomImage.Visible = false
     CursorCustomImage.ImageColor3 = Color3.new(1, 1, 1)
     CursorCustomImage.Size = UDim2.fromOffset(20, 20)
 end
 
+function Library.Cursor:ResetCursor()
+    Library.Cursor:ResetCross()
+    Library.Cursor:ResetIcon()
+end
 
 function Library.Cursor:ChangeCrossColor(Color: Color3)
-    if not Cursor then return end
     assert(typeof(Color) == "Color3", "Color3 expected.")
     for _, Inner in InnerCross do
         Inner.BackgroundColor3 = Color
@@ -1856,7 +1970,6 @@ function Library.Cursor:ChangeCrossColor(Color: Color3)
 end
 
 function Library.Cursor:ChangeIcon(ImageId: string)
-    if not Cursor then return end
     if not ImageId or ImageId == "" then
         Library.Cursor:ResetIcon()
         return
@@ -1871,13 +1984,11 @@ function Library.Cursor:ChangeIcon(ImageId: string)
 end
 
 function Library.Cursor:ChangeIconColor(Color: Color3)
-    if not Cursor then return end
     assert(typeof(Color) == "Color3", "Color3 expected.")
     CursorCustomImage.ImageColor3 = Color
 end
 
 function Library.Cursor:ChangeIconSize(Size: UDim2)
-    if not Cursor then return end
     assert(typeof(Size) == "UDim2", "UDim2 expected.")
     CursorCustomImage.Size = Size
 end
@@ -1942,15 +2053,16 @@ function Library:GetSwatchBorder(Color: Color3): Color3
     return Library:GetDarkerColor(Color)
 end
 
+function Library:GetKeyString(KeyCode: Enum.KeyCode)
+    if KeyCode.EnumType == Enum.KeyCode and KeyCode.Value > 33 and KeyCode.Value < 127 then
+        return string.char(KeyCode.Value)
+    end
+
+    return KeyCode.Name
+end
 
 function Library:GetTextBounds(Text: string, Font: Font, Size: number, Width: number?): (number, number)
     local Scale = Library.DPIScale
-    local CacheKey = Text .. "|" .. tostring(Font) .. "|" .. Size .. "|" .. tostring(Width)
-    local Cached = TextBoundsCache[CacheKey]
-    if Cached then
-        return Cached[1], Cached[2]
-    end
-
     local Params = Instance.new("GetTextBoundsParams")
     Params.Text = Text
     Params.RichText = true
@@ -1963,19 +2075,7 @@ function Library:GetTextBounds(Text: string, Font: Font, Size: number, Width: nu
     end
 
     local Bounds = TextService:GetTextBoundsAsync(Params)
-    local X = math.ceil(Bounds.X / Scale)
-    local Y = math.ceil(Bounds.Y / Scale)
-
-    TextBoundsCache[CacheKey] = {X, Y}
-
-    if #TextBoundsCache > 500 then
-        local Oldest = next(TextBoundsCache)
-        if Oldest then
-            TextBoundsCache[Oldest] = nil
-        end
-    end
-
-    return X, Y
+    return math.ceil(Bounds.X / Scale), math.ceil(Bounds.Y / Scale)
 end
 
 function Library:MouseIsOverFrame(Frame: GuiObject, Mouse: Vector2): boolean
@@ -2409,6 +2509,20 @@ function Library:MakeResizable(UI: GuiObject, DragFrame: GuiObject, Callback: ()
     end)
 end
 
+function Library:MakeCover(Holder: GuiObject, Place: string)
+    local Pos = Places[Place] or { 0, 0 }
+    local Size = Sizes[Place] or { 1, 0.5 }
+
+    local Cover = New("Frame", {
+        AnchorPoint = Vector2.new(Pos[1], Pos[2]),
+        BackgroundColor3 = Holder.BackgroundColor3,
+        Position = UDim2.fromScale(Pos[1], Pos[2]),
+        Size = UDim2.fromScale(Size[1], Size[2]),
+        Parent = Holder,
+    })
+
+    return Cover
+end
 
 function Library:MakeLine(Frame: GuiObject, Info)
     local Line = New("Frame", {
@@ -2440,6 +2554,13 @@ function Library:AddOutline(Frame: GuiObject)
     return OutlineStroke, ShadowStroke
 end
 
+function Library:AddBlank(Frame: GuiObject, Size: UDim2)
+    return New("Frame", {
+        BackgroundTransparency = 1,
+        Size = Size or UDim2.fromScale(0, 0),
+        Parent = Frame,
+    })
+end
 
 local TransparencyCache = {}
 local ActiveTabTweens = setmetatable({}, { __mode = "k" })
@@ -3372,7 +3493,133 @@ function Library:AddDraggableMenu(Name: string)
     return Holder, Container
 end
 
+function Library:AddDraggableImageButton(...)
+    local Params = select(1, ...)
 
+    local Icon
+    local IconSize
+    local Func
+    local ExcludeScaling
+    local ExcludeDragging
+
+    if typeof(Params) == "table" then
+        Icon = Params.Icon
+        IconSize = Params.IconSize or 24
+        Func = Params.Callback or Params.Func
+        ExcludeScaling = Params.ExcludeScaling
+        ExcludeDragging = Params.ExcludeDragging
+    elseif typeof(Params) == "string" or typeof(Params) == "number" then
+        Icon = Params
+        IconSize = select(2, ...)
+        Func = select(3, ...)
+        ExcludeScaling = select(4, ...)
+        ExcludeDragging = select(5, ...)
+    end
+
+    local DraggableImageButton = {}
+
+    local Button = New("TextButton", {
+        BackgroundColor3 = "BackgroundColor",
+        Position = UDim2.fromOffset(6, 6),
+        Size = UDim2.fromOffset(IconSize + 12, IconSize + 12),
+        Text = "",
+        ZIndex = 1,
+        Parent = Floats,
+    })
+
+    local IconImage = New("ImageLabel", {
+        BackgroundTransparency = 1,
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        Position = UDim2.fromScale(0.5, 0.5),
+        Size = UDim2.fromOffset(IconSize, IconSize),
+        ImageColor3 = "FontColor",
+        ZIndex = 2,
+        Parent = Button,
+    })
+
+    table.insert(
+        Library.Corners,
+        New("UICorner", {
+            CornerRadius = UDim.new(0, Library.CornerRadius),
+            Parent = Button,
+        })
+    )
+    if not ExcludeScaling then
+        table.insert(
+            Library.Scales,
+            New("UIScale", {
+                Parent = Button,
+            })
+        )
+    end
+    Library:AddOutline(Button)
+
+    local MaxClickDistance = ExcludeDragging and 12 or math.huge
+    Button.InputBegan:Connect(function(Input: InputObject)
+        if not IsClickInput(Input) then
+            return
+        end
+
+        local StartPos = Input.Position
+        local Changed
+        Changed = Input.Changed:Connect(function()
+            if Input.UserInputState ~= Enum.UserInputState.End then
+                return
+            end
+
+            if (Input.Position - StartPos).Magnitude <= MaxClickDistance then
+                Library:SafeCallback(Func, DraggableImageButton)
+            end
+
+            if Changed and Changed.Connected then
+                Changed:Disconnect()
+                Changed = nil
+            end
+        end)
+    end)
+
+    function DraggableImageButton:SetIcon(NewIcon: string)
+        Icon = NewIcon or Icon
+
+        local CustomIcon = Library:GetCustomIcon(Icon)
+        assert(CustomIcon, "Icon must be a valid Roblox asset or a valid URL or a valid lucide icon.")
+
+        Library:ApplyLucideIcon(IconImage, CustomIcon)
+    end
+
+    function DraggableImageButton:SetIconSize(NewSize: number)
+        IconSize = NewSize
+        IconImage.Size = UDim2.fromOffset(IconSize, IconSize)
+        Button.Size = UDim2.fromOffset(IconSize + 12, IconSize + 12)
+    end
+
+    Library:MakeDraggable(Button, Button, true)
+    DraggableImageButton:SetIcon(Icon)
+    DraggableImageButton.Button = Button
+
+    if not table.find(Library.DraggableElements, Button) then
+        table.insert(Library.DraggableElements, Button)
+    end
+
+    PositionDraggable(Button, Button.Position)
+
+    return DraggableImageButton
+end
+
+do
+    local WatermarkLabel = Library:AddDraggableLabel("")
+    WatermarkLabel:SetVisible(false)
+
+    function Library:SetWatermark(Text: string)
+        warn("Watermark is deprecated, please use Library:AddDraggableLabel instead.")
+        WatermarkLabel:SetText(Text)
+    end
+
+    function Library:SetWatermarkVisibility(Visible: boolean)
+        warn("Watermark is deprecated, please use Library:AddDraggableLabel instead.")
+        WatermarkLabel:SetVisible(Visible)
+    end
+end
 
 local CurrentMenu
 function Library:AddContextMenu(
@@ -4479,10 +4726,10 @@ do
                     return
                 end
 
-                Library:Tween(Button, Library.TweenInfo, {
+                TweenService:Create(Button, Library.TweenInfo, {
                     BackgroundTransparency = 0.7,
                     TextTransparency = 0.1,
-                })
+                }):Play()
             end))
 
             table.insert(KeyPicker.Connections, Button.MouseLeave:Connect(function()
@@ -4490,10 +4737,10 @@ do
                     return
                 end
 
-                Library:Tween(Button, Library.TweenInfo, {
+                TweenService:Create(Button, Library.TweenInfo, {
                     BackgroundTransparency = 1,
                     TextTransparency = 0.5,
-                })
+                }):Play()
             end))
 
             if KeyPicker.Mode == Mode then
@@ -4703,6 +4950,9 @@ do
             KeyPicker.Changed = Func
         end
 
+        function KeyPicker:OnClick(Func)
+            KeyPicker.Clicked = Func
+        end
 
         function KeyPicker:DoClick()
             if Picking or ParentObj.Disabled then
@@ -5587,15 +5837,15 @@ do
                 end))
 
                 table.insert(ColorPicker.Connections, Button.MouseEnter:Connect(function()
-                    Library:Tween(Button, Library.TweenInfo, {
+                    TweenService:Create(Button, Library.TweenInfo, {
                         BackgroundTransparency = 0.7,
-                    })
+                    }):Play()
                 end))
 
                 table.insert(ColorPicker.Connections, Button.MouseLeave:Connect(function()
-                    Library:Tween(Button, Library.TweenInfo, {
+                    TweenService:Create(Button, Library.TweenInfo, {
                         BackgroundTransparency = 1,
-                    })
+                    }):Play()
                 end))
             end
 
@@ -5683,27 +5933,27 @@ do
         local PasteColorResetId = 0
 
         table.insert(ColorPicker.Connections, CopyColorButton.MouseEnter:Connect(function()
-            Library:Tween(CopyColorButton, Library.TweenInfo, {
+            TweenService:Create(CopyColorButton, Library.TweenInfo, {
                 BackgroundColor3 = Library:GetBetterColor(Library.Scheme.MainColor, 10),
-            })
+            }):Play()
         end))
 
         table.insert(ColorPicker.Connections, CopyColorButton.MouseLeave:Connect(function()
-            Library:Tween(CopyColorButton, Library.TweenInfo, {
+            TweenService:Create(CopyColorButton, Library.TweenInfo, {
                 BackgroundColor3 = Library.Scheme.MainColor,
-            })
+            }):Play()
         end))
 
         table.insert(ColorPicker.Connections, PasteColorButton.MouseEnter:Connect(function()
-            Library:Tween(PasteColorButton, Library.TweenInfo, {
+            TweenService:Create(PasteColorButton, Library.TweenInfo, {
                 BackgroundColor3 = Library:GetBetterColor(Library.Scheme.MainColor, 10),
-            })
+            }):Play()
         end))
 
         table.insert(ColorPicker.Connections, PasteColorButton.MouseLeave:Connect(function()
-            Library:Tween(PasteColorButton, Library.TweenInfo, {
+            TweenService:Create(PasteColorButton, Library.TweenInfo, {
                 BackgroundColor3 = Library.Scheme.MainColor,
-            })
+            }):Play()
         end))
 
         table.insert(ColorPicker.Connections, CopyColorButton.MouseButton1Click:Connect(function()
@@ -6506,14 +6756,15 @@ do
                     return
                 end
 
-                Library:Tween(Button.Label, Library.TweenInfo, {
+                Button.Tween = TweenService:Create(Button.Label, Library.TweenInfo, {
                     TextTransparency = 0,
                 })
+                Button.Tween:Play()
 
                 if Button.IconImage and Button.IconImage.Visible then
-                    Library:Tween(Button.IconImage, Library.TweenInfo, {
+                    TweenService:Create(Button.IconImage, Library.TweenInfo, {
                         ImageTransparency = 0,
-                    })
+                    }):Play()
                 end
             end))
             table.insert(Button.Connections, Button.Base.MouseLeave:Connect(function()
@@ -6521,14 +6772,15 @@ do
                     return
                 end
 
-                Library:Tween(Button.Label, Library.TweenInfo, {
+                Button.Tween = TweenService:Create(Button.Label, Library.TweenInfo, {
                     TextTransparency = 0.4,
                 })
+                Button.Tween:Play()
 
                 if Button.IconImage and Button.IconImage.Visible then
-                    Library:Tween(Button.IconImage, Library.TweenInfo, {
+                    TweenService:Create(Button.IconImage, Library.TweenInfo, {
                         ImageTransparency = 0.4,
-                    })
+                    }):Play()
                 end
             end))
 
@@ -7796,7 +8048,21 @@ do
             Slider.Changed = Func
         end
 
+        function Slider:SetMax(Value)
+            assert(Value > Slider.Min, "Max value cannot be less than the current min value.")
 
+            Slider:SetValue(math.clamp(Slider.Value, Slider.Min, Value))
+            Slider.Max = Value
+            Slider:Display()
+        end
+
+        function Slider:SetMin(Value)
+            assert(Value < Slider.Max, "Min value cannot be greater than the current max value.")
+
+            Slider:SetValue(math.clamp(Slider.Value, Value, Slider.Max))
+            Slider.Min = Value
+            Slider:Display()
+        end
 
         function Slider:RunChanged()
             if Slider.Disabled then
@@ -7848,7 +8114,15 @@ do
             Slider:Display()
         end
 
+        function Slider:SetPrefix(Prefix: string)
+            Slider.Prefix = Prefix
+            Slider:Display()
+        end
 
+        function Slider:SetSuffix(Suffix: string)
+            Slider.Suffix = Suffix
+            Slider:Display()
+        end
 
         if Info.AllowRightClickInput then
             local LastValidText = ""
@@ -7964,10 +8238,6 @@ do
                 Library.ActiveLoading.Sidebar.Container.ScrollingEnabled = false
             end
 
-            local LastSliderCallback = 0
-            local SliderCallbackInterval = 0.03
-            local LastReportedValue = Slider.Value
-
             while IsDragInput(Input) and not Slider.Destroyed do
                 local Location = Mouse.X
                 local Scale = math.clamp((Location - Bar.AbsolutePosition.X) / Bar.AbsoluteSize.X, 0, 1)
@@ -7977,19 +8247,10 @@ do
 
                 Slider:Display()
                 if Slider.Value ~= OldValue then
-                    local Now = tick()
-                    if Now - LastSliderCallback >= SliderCallbackInterval then
-                        LastSliderCallback = Now
-                        LastReportedValue = Slider.Value
-                        Slider:RunChanged()
-                    end
+                    Slider:RunChanged()
                 end
 
                 RunService.RenderStepped:Wait()
-            end
-
-            if Slider.Value ~= LastReportedValue then
-                Slider:RunChanged()
             end
 
             if Library.ActiveTab then
@@ -8745,17 +9006,17 @@ do
                     return
                 end
 
-                Library:Tween(Container, Library.TweenInfo, {
+                TweenService:Create(Container, Library.TweenInfo, {
                     BackgroundTransparency = 0.85,
-                })
-                Library:Tween(Button, Library.TweenInfo, {
+                }):Play()
+                TweenService:Create(Button, Library.TweenInfo, {
                     TextTransparency = 0.25,
-                })
+                }):Play()
 
                 if Image then
-                    Library:Tween(Image, Library.TweenInfo, {
+                    TweenService:Create(Image, Library.TweenInfo, {
                         ImageTransparency = 0.25,
-                    })
+                    }):Play()
                 end
             end))
 
@@ -8769,17 +9030,17 @@ do
                     return
                 end
 
-                Library:Tween(Container, Library.TweenInfo, {
+                TweenService:Create(Container, Library.TweenInfo, {
                     BackgroundTransparency = 1,
-                })
-                Library:Tween(Button, Library.TweenInfo, {
+                }):Play()
+                TweenService:Create(Button, Library.TweenInfo, {
                     TextTransparency = 0.5,
-                })
+                }):Play()
 
                 if Image then
-                    Library:Tween(Image, Library.TweenInfo, {
+                    TweenService:Create(Image, Library.TweenInfo, {
                         ImageTransparency = 0.5,
-                    })
+                    }):Play()
                 end
             end))
 
@@ -8980,8 +9241,40 @@ do
             Dropdown:BuildDropdownList()
         end
 
+        function Dropdown:AddDisabledValues(DisabledValues)
+            if typeof(DisabledValues) == "table" then
+                for _, val in DisabledValues do
+                    table.insert(Dropdown.DisabledValues, val)
+                end
+            elseif typeof(DisabledValues) == "string" then
+                table.insert(Dropdown.DisabledValues, DisabledValues)
+            else
+                return
+            end
 
+            Dropdown:BuildDropdownList()
+        end
 
+        function Dropdown:SetValueImages(ValueImages)
+            if typeof(ValueImages) ~= "table" then
+                return
+            end
+
+            Dropdown.ValueImages = ValueImages
+            Dropdown:BuildDropdownList()
+        end
+
+        function Dropdown:AddValueImages(ValueImages)
+            if typeof(ValueImages) ~= "table" then
+                return
+            end
+
+            for key, val in ValueImages do
+                Dropdown.ValueImages[key] = val
+            end
+
+            Dropdown:BuildDropdownList()
+        end
 
         function Dropdown:SetDisabled(Disabled: boolean)
             Dropdown.Disabled = Disabled
@@ -9012,6 +9305,14 @@ do
             Label.Visible = not not Text
         end
 
+        function Dropdown:SetDragSelect(Value: boolean)
+            if not Info.Multi or Library.IsMobile then
+                Value = false
+            end
+
+            Dropdown.DragSelect = Value == true
+            Dropdown:BuildDropdownList()
+        end
 
         local ToggleDropdown = function()
             if Dropdown.Disabled then
@@ -9134,6 +9435,300 @@ do
         return Dropdown
     end
 
+    function Funcs:AddViewport(Idx, Info)
+        if self.Destroyed then return nil end
+
+        Info = Library:Validate(Info, Templates.Viewport)
+
+        local Groupbox = self
+        local Container = Groupbox.Container
+
+        local Dragging, Pinching = false, false
+        local LastMousePos, LastPinchDist = nil, 0
+
+        local ViewportObject = Info.Object
+        if Info.Clone and typeof(Info.Object) == "Instance" then
+            if Info.Object.Archivable then
+                ViewportObject = ViewportObject:Clone()
+            else
+                Info.Object.Archivable = true
+                ViewportObject = ViewportObject:Clone()
+                Info.Object.Archivable = false
+            end
+        end
+
+        local Viewport = {
+            Connections = {},
+            Destroyed = false,
+
+            Object = ViewportObject :: PVInstance,
+            Camera = if not Info.Camera then Instance.new("Camera") else Info.Camera,
+            Interactive = Info.Interactive,
+            AutoFocus = Info.AutoFocus,
+            Visible = Info.Visible,
+            Type = "Viewport",
+        }
+
+        assert(
+            typeof(Viewport.Object) == "Instance" and (Viewport.Object:IsA("BasePart") or Viewport.Object:IsA("Model")),
+            "Instance must be a BasePart or Model."
+        )
+
+        assert(
+            typeof(Viewport.Camera) == "Instance" and Viewport.Camera:IsA("Camera"),
+            "Camera must be a valid Camera instance."
+        )
+
+        local function GetModelSize(model)
+            if model:IsA("BasePart") then
+                return model.Size
+            end
+
+            return select(2, model:GetBoundingBox())
+        end
+
+        local function FocusCamera()
+            local ModelSize = GetModelSize(Viewport.Object)
+            local MaxExtent = math.max(ModelSize.X, ModelSize.Y, ModelSize.Z)
+            local CameraDistance = MaxExtent * 2
+            local ModelPosition = (Viewport.Object :: PVInstance):GetPivot().Position
+
+            Viewport.Camera.CFrame = CFrame.new(ModelPosition + Vector3.new(0, MaxExtent / 2, CameraDistance), ModelPosition)
+        end
+
+        local Holder = New("Frame", {
+            BackgroundTransparency = 1,
+            Size = UDim2.new(1, 0, 0, Info.Height),
+            Visible = Viewport.Visible,
+            Parent = Container,
+        })
+
+        local Box = New("Frame", {
+            AnchorPoint = Vector2.new(0, 1),
+            BackgroundColor3 = "MainColor",
+            BorderColor3 = "OutlineColor",
+            BorderSizePixel = 1,
+            Position = UDim2.fromScale(0, 1),
+            Size = UDim2.fromScale(1, 1),
+            Parent = Holder,
+        })
+
+        New("UIPadding", {
+            PaddingBottom = UDim.new(0, 3),
+            PaddingLeft = UDim.new(0, 8),
+            PaddingRight = UDim.new(0, 8),
+            PaddingTop = UDim.new(0, 4),
+            Parent = Box,
+        })
+
+        local ViewportFrame = New("ViewportFrame", {
+            BackgroundTransparency = 1,
+            Size = UDim2.fromScale(1, 1),
+            Parent = Box,
+            CurrentCamera = Viewport.Camera,
+            Active = Viewport.Interactive,
+        })
+
+        table.insert(Viewport.Connections, ViewportFrame.MouseEnter:Connect(function()
+            if not Viewport.Interactive then
+                return
+            end
+
+            for _, Side in Groupbox.Tab.Sides do
+                Side.ScrollingEnabled = false
+            end
+        end))
+
+        table.insert(Viewport.Connections, ViewportFrame.MouseLeave:Connect(function()
+            if not Viewport.Interactive then
+                return
+            end
+
+            for _, Side in Groupbox.Tab.Sides do
+                Side.ScrollingEnabled = true
+            end
+        end))
+
+        table.insert(Viewport.Connections, ViewportFrame.InputBegan:Connect(function(input)
+            if not Viewport.Interactive then
+                return
+            end
+
+            if input.UserInputType == Enum.UserInputType.MouseButton2 or (input.UserInputType == Enum.UserInputType.Touch and not Pinching) then
+                Dragging = true
+                LastMousePos = input.Position
+            end
+        end))
+
+        table.insert(Viewport.Connections, UserInputService.InputEnded:Connect(function(input)
+            if Library.Unloaded then
+                return
+            end
+
+            if not Viewport.Interactive then
+                return
+            end
+
+            if input.UserInputType == Enum.UserInputType.MouseButton2 or input.UserInputType == Enum.UserInputType.Touch then
+                Dragging = false
+            end
+        end))
+
+        table.insert(Viewport.Connections, UserInputService.InputChanged:Connect(function(input)
+            if Library.Unloaded then
+                return
+            end
+
+            if not Viewport.Interactive or not Dragging or Pinching then
+                return
+            end
+
+            if
+                input.UserInputType == Enum.UserInputType.MouseMovement
+                or input.UserInputType == Enum.UserInputType.Touch
+            then
+                local MouseDelta = input.Position - LastMousePos
+                LastMousePos = input.Position
+
+                local Position = (Viewport.Object :: PVInstance):GetPivot().Position
+                local Camera = Viewport.Camera
+
+                local RotationY = CFrame.fromAxisAngle(Vector3.new(0, 1, 0), -MouseDelta.X * 0.01)
+                Camera.CFrame = CFrame.new(Position) * RotationY * CFrame.new(-Position) * Camera.CFrame
+
+                local RotationX = CFrame.fromAxisAngle(Camera.CFrame.RightVector, -MouseDelta.Y * 0.01)
+                local PitchedCFrame = CFrame.new(Position) * RotationX * CFrame.new(-Position) * Camera.CFrame
+
+                if PitchedCFrame.UpVector.Y > 0.1 then
+                    Camera.CFrame = PitchedCFrame
+                end
+            end
+        end))
+
+        table.insert(Viewport.Connections, ViewportFrame.InputChanged:Connect(function(input)
+            if not Viewport.Interactive then
+                return
+            end
+
+            if input.UserInputType == Enum.UserInputType.MouseWheel then
+                local ZoomAmount = input.Position.Z * 2
+                Viewport.Camera.CFrame += Viewport.Camera.CFrame.LookVector * ZoomAmount
+            end
+        end))
+
+        table.insert(Viewport.Connections, UserInputService.TouchPinch:Connect(function(touchPositions, _, _, state)
+            if Library.Unloaded then
+                return
+            end
+
+            if not Viewport.Interactive or not Library:MouseIsOverFrame(ViewportFrame, touchPositions[1]) then
+                return
+            end
+
+            if state == Enum.UserInputState.Begin then
+                Pinching = true
+                Dragging = false
+                LastPinchDist = (touchPositions[1] - touchPositions[2]).Magnitude
+            elseif state == Enum.UserInputState.Change then
+                local currentDist = (touchPositions[1] - touchPositions[2]).Magnitude
+                local delta = (currentDist - LastPinchDist) * 0.1
+                LastPinchDist = currentDist
+                Viewport.Camera.CFrame += Viewport.Camera.CFrame.LookVector * delta
+            elseif state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel then
+                Pinching = false
+            end
+        end))
+
+        ;(Viewport.Object :: PVInstance).Parent = ViewportFrame
+        if Viewport.AutoFocus then
+            FocusCamera()
+        end
+
+        function Viewport:SetObject(Object: Instance, Clone: boolean?)
+            assert(Object, "Object cannot be nil.")
+
+            if Clone then
+                Object = Object:Clone()
+            end
+
+            if Viewport.Object then
+                Viewport.Object:Destroy()
+            end
+
+            Viewport.Object = Object
+            ;(Viewport.Object :: PVInstance).Parent = ViewportFrame
+
+            Groupbox:Resize()
+        end
+
+        function Viewport:SetHeight(Height: number)
+            assert(Height > 0, "Height must be greater than 0.")
+
+            Holder.Size = UDim2.new(1, 0, 0, Height)
+            Groupbox:Resize()
+        end
+
+        function Viewport:Focus()
+            if not Viewport.Object then
+                return
+            end
+
+            FocusCamera()
+        end
+
+        function Viewport:SetCamera(Camera: Instance)
+            assert(
+                Camera and typeof(Camera) == "Instance" and Camera:IsA("Camera"),
+                "Camera must be a valid Camera instance."
+            )
+
+            Viewport.Camera = Camera
+            ViewportFrame.CurrentCamera = Camera
+        end
+
+        function Viewport:SetInteractive(Interactive: boolean)
+            Viewport.Interactive = Interactive
+            ViewportFrame.Active = Interactive
+        end
+
+        function Viewport:SetVisible(Visible: boolean)
+            Viewport.Visible = Visible
+
+            Holder.Visible = Viewport.Visible
+            Groupbox:Resize()
+        end
+
+        Groupbox:Resize()
+
+        Viewport.Holder = Holder
+        table.insert(Groupbox.Elements, Viewport)
+
+        Options[Idx] = Viewport
+
+        function Viewport:Destroy()
+            Viewport.Destroyed = true
+
+            if Viewport.Connections then
+                for _, Connection in Viewport.Connections do
+                    Connection:Disconnect()
+                end
+            end
+
+            if Holder then
+                Holder:Destroy()
+            end
+
+            local ElemIdx = table.find(Groupbox.Elements, Viewport)
+            if ElemIdx then
+                table.remove(Groupbox.Elements, ElemIdx)
+            end
+
+            Groupbox:Resize()
+            Options[Idx] = nil
+        end
+
+        return Viewport
+    end
 
     function Funcs:AddImage(Idx, Info)
         if self.Destroyed then return nil end
@@ -9212,10 +9807,57 @@ do
             Groupbox:Resize()
         end
 
+        function Image:SetImage(NewImage: string)
+            assert(typeof(NewImage) == "string", "Image must be a string.")
 
+            local Icon = Library:GetCustomIcon(NewImage)
+            assert(Icon, "Image must be a valid Roblox asset or a valid URL or a valid lucide icon.")
 
+            Image.RectOffset = Icon.ImageRectOffset
+            Image.RectSize = Icon.ImageRectSize
 
+            Library:ApplyLucideIcon(ImageLabel, Icon)
+            Image.Image = Icon.Url
+        end
 
+        function Image:SetColor(Color: Color3)
+            assert(typeof(Color) == "Color3", "Color must be a Color3 value.")
+
+            ImageLabel.ImageColor3 = Color
+            Image.Color = Color
+        end
+
+        function Image:SetRectOffset(RectOffset: Vector2)
+            assert(typeof(RectOffset) == "Vector2", "RectOffset must be a Vector2 value.")
+
+            ImageLabel.ImageRectOffset = RectOffset
+            Image.RectOffset = RectOffset
+        end
+
+        function Image:SetRectSize(RectSize: Vector2)
+            assert(typeof(RectSize) == "Vector2", "RectSize must be a Vector2 value.")
+
+            ImageLabel.ImageRectSize = RectSize
+            Image.RectSize = RectSize
+        end
+
+        function Image:SetScaleType(ScaleType: Enum.ScaleType)
+            assert(
+                typeof(ScaleType) == "EnumItem" and ScaleType:IsA("ScaleType"),
+                "ScaleType must be a valid Enum.ScaleType."
+            )
+
+            ImageLabel.ScaleType = ScaleType
+            Image.ScaleType = ScaleType
+        end
+
+        function Image:SetTransparency(Transparency: number)
+            assert(typeof(Transparency) == "number", "Transparency must be a number between 0 and 1.")
+            assert(Transparency >= 0 and Transparency <= 1, "Transparency must be between 0 and 1.")
+
+            ImageLabel.ImageTransparency = Transparency
+            Image.Transparency = Transparency
+        end
 
         function Image:SetVisible(Visible: boolean)
             Image.Visible = Visible
@@ -9250,7 +9892,246 @@ do
         return Image
     end
 
+    function Funcs:AddVideo(Idx, Info)
+        if self.Destroyed then return nil end
 
+        Info = Library:Validate(Info, Templates.Video)
+
+        local Groupbox = self
+        local Container = Groupbox.Container
+
+        local Video = {
+            Connections = {},
+            Destroyed = false,
+
+            Video = Info.Video,
+            Looped = Info.Looped,
+            Playing = Info.Playing,
+            Volume = Info.Volume,
+            Height = Info.Height,
+            Visible = Info.Visible,
+
+            Type = "Video",
+        }
+
+        local Holder = New("Frame", {
+            BackgroundTransparency = 1,
+            Size = UDim2.new(1, 0, 0, Info.Height),
+            Visible = Video.Visible,
+            Parent = Container,
+        })
+
+        local Box = New("Frame", {
+            AnchorPoint = Vector2.new(0, 1),
+            BackgroundColor3 = "MainColor",
+            BorderColor3 = "OutlineColor",
+            BorderSizePixel = 1,
+            Position = UDim2.fromScale(0, 1),
+            Size = UDim2.fromScale(1, 1),
+            Parent = Holder,
+        })
+
+        New("UIPadding", {
+            PaddingBottom = UDim.new(0, 3),
+            PaddingLeft = UDim.new(0, 8),
+            PaddingRight = UDim.new(0, 8),
+            PaddingTop = UDim.new(0, 4),
+            Parent = Box,
+        })
+
+        local VideoFrameInstance = New("VideoFrame", {
+            BackgroundTransparency = 1,
+            Size = UDim2.fromScale(1, 1),
+            Video = Video.Video,
+            Looped = Video.Looped,
+            Volume = Video.Volume,
+            Parent = Box,
+        })
+
+        VideoFrameInstance.Playing = Video.Playing
+
+        function Video:SetHeight(Height: number)
+            assert(Height > 0, "Height must be greater than 0.")
+
+            Video.Height = Height
+            Holder.Size = UDim2.new(1, 0, 0, Height)
+            Groupbox:Resize()
+        end
+
+        function Video:SetVideo(NewVideo: string)
+            assert(typeof(NewVideo) == "string", "Video must be a string.")
+
+            VideoFrameInstance.Video = NewVideo
+            Video.Video = NewVideo
+        end
+
+        function Video:SetLooped(Looped: boolean)
+            assert(typeof(Looped) == "boolean", "Looped must be a boolean.")
+
+            VideoFrameInstance.Looped = Looped
+            Video.Looped = Looped
+        end
+
+        function Video:SetVolume(Volume: number)
+            assert(typeof(Volume) == "number", "Volume must be a number between 0 and 10.")
+
+            VideoFrameInstance.Volume = Volume
+            Video.Volume = Volume
+        end
+
+        function Video:SetPlaying(Playing: boolean)
+            assert(typeof(Playing) == "boolean", "Playing must be a boolean.")
+
+            VideoFrameInstance.Playing = Playing
+            Video.Playing = Playing
+        end
+
+        function Video:Play()
+            VideoFrameInstance.Playing = true
+            Video.Playing = true
+        end
+
+        function Video:Pause()
+            VideoFrameInstance.Playing = false
+            Video.Playing = false
+        end
+
+        function Video:SetVisible(Visible: boolean)
+            Video.Visible = Visible
+
+            Holder.Visible = Video.Visible
+            Groupbox:Resize()
+        end
+
+        Groupbox:Resize()
+
+        Video.Holder = Holder
+        Video.VideoFrame = VideoFrameInstance
+        table.insert(Groupbox.Elements, Video)
+
+        Options[Idx] = Video
+
+        function Video:Destroy()
+            Video.Destroyed = true
+
+            if Video.Connections then
+                for _, Connection in Video.Connections do
+                    Connection:Disconnect()
+                end
+            end
+
+            if Holder then
+                Holder:Destroy()
+            end
+
+            local ElemIdx = table.find(Groupbox.Elements, Video)
+            if ElemIdx then
+                table.remove(Groupbox.Elements, ElemIdx)
+            end
+
+            Groupbox:Resize()
+            Options[Idx] = nil
+        end
+
+        return Video
+    end
+
+    function Funcs:AddUIPassthrough(Idx, Info)
+        if self.Destroyed then return nil end
+
+        Info = Library:Validate(Info, Templates.UIPassthrough)
+
+        local Groupbox = self
+        local Container = Groupbox.Container
+
+        assert(Info.Instance, "Instance must be provided.")
+        assert(
+            typeof(Info.Instance) == "Instance" and Info.Instance:IsA("GuiBase2d"),
+            "Instance must inherit from GuiBase2d."
+        )
+        assert(typeof(Info.Height) == "number" and Info.Height > 0, "Height must be a number greater than 0.")
+
+        local Passthrough = {
+            Connections = {},
+            Destroyed = false,
+
+            Instance = Info.Instance,
+            Height = Info.Height,
+            Visible = Info.Visible,
+
+            Type = "UIPassthrough",
+        }
+
+        local Holder = New("Frame", {
+            BackgroundTransparency = 1,
+            Size = UDim2.new(1, 0, 0, Info.Height),
+            Visible = Passthrough.Visible,
+            Parent = Container,
+        })
+
+        Passthrough.Instance.Parent = Holder
+
+        Groupbox:Resize()
+
+        function Passthrough:SetHeight(Height: number)
+            assert(typeof(Height) == "number" and Height > 0, "Height must be a number greater than 0.")
+
+            Passthrough.Height = Height
+            Holder.Size = UDim2.new(1, 0, 0, Height)
+            Groupbox:Resize()
+        end
+
+        function Passthrough:SetInstance(Instance: Instance)
+            assert(Instance, "Instance must be provided.")
+            assert(
+                typeof(Instance) == "Instance" and Instance:IsA("GuiBase2d"),
+                "Instance must inherit from GuiBase2d."
+            )
+
+            if Passthrough.Instance then
+                Passthrough.Instance.Parent = nil
+            end
+
+            Passthrough.Instance = Instance
+            Passthrough.Instance.Parent = Holder
+        end
+
+        function Passthrough:SetVisible(Visible: boolean)
+            Passthrough.Visible = Visible
+
+            Holder.Visible = Passthrough.Visible
+            Groupbox:Resize()
+        end
+
+        Passthrough.Holder = Holder
+        table.insert(Groupbox.Elements, Passthrough)
+
+        Options[Idx] = Passthrough
+
+        function Passthrough:Destroy()
+            Passthrough.Destroyed = true
+
+            if Passthrough.Connections then
+                for _, Connection in Passthrough.Connections do
+                    Connection:Disconnect()
+                end
+            end
+
+            if Holder then
+                Holder:Destroy()
+            end
+
+            local ElemIdx = table.find(Groupbox.Elements, Passthrough)
+            if ElemIdx then
+                table.remove(Groupbox.Elements, ElemIdx)
+            end
+
+            Groupbox:Resize()
+            Options[Idx] = nil
+        end
+
+        return Passthrough
+    end
 
     function Funcs:AddDependencyBox()
         if self.Destroyed then return nil end
@@ -9404,6 +10285,160 @@ do
         return Depbox
     end
 
+    function Funcs:AddDependencyGroupbox()
+        if self.Destroyed then return nil end
+
+        local Groupbox = self
+        local Tab = Groupbox.Tab
+        local BoxHolder = Groupbox.BoxHolder
+
+        local DepGroupboxContainer
+        local DepGroupboxList
+
+        do
+            DepGroupboxContainer = New("Frame", {
+                BackgroundColor3 = "BackgroundColor",
+                Size = UDim2.fromScale(1, 0),
+                Visible = false,
+                Parent = BoxHolder,
+            })
+            table.insert(
+                Library.Corners,
+                New("UICorner", {
+                    CornerRadius = UDim.new(0, Library.CornerRadius),
+                    Parent = DepGroupboxContainer,
+                })
+            )
+            Library:AddOutline(DepGroupboxContainer)
+
+            DepGroupboxList = New("UIListLayout", {
+                Padding = UDim.new(0, 8),
+                Parent = DepGroupboxContainer,
+            })
+            New("UIPadding", {
+                PaddingBottom = UDim.new(0, 7),
+                PaddingLeft = UDim.new(0, 7),
+                PaddingRight = UDim.new(0, 7),
+                PaddingTop = UDim.new(0, 7),
+                Parent = DepGroupboxContainer,
+            })
+        end
+
+        local DepGroupbox = {
+            Connections = {},
+            Destroyed = false,
+
+            Visible = false,
+            Dependencies = {},
+
+            BoxHolder = BoxHolder,
+            Holder = DepGroupboxContainer,
+            Container = DepGroupboxContainer,
+
+            Tab = Tab,
+            Elements = {},
+            DependencyBoxes = {},
+        }
+
+        function DepGroupbox:Resize()
+            DepGroupboxContainer.Size = UDim2.new(1, 0, 0, (DepGroupboxList.AbsoluteContentSize.Y / Library.DPIScale) + 18)
+        end
+
+        function DepGroupbox:Update(CancelSearch)
+            for _, Dependency in DepGroupbox.Dependencies do
+                local Element = Dependency[1]
+                local Value = Dependency[2]
+
+                if Element.Disabled then
+                    DepGroupboxContainer.Visible = false
+                    DepGroupbox.Visible = false
+                    return
+                end
+
+                if Element.Type == "Toggle" and Element.Value ~= Value then
+                    DepGroupboxContainer.Visible = false
+                    DepGroupbox.Visible = false
+                    return
+                elseif Element.Type == "Dropdown" then
+                    if typeof(Element.Value) == "table" then
+                        if not Element.Value[Value] then
+                            DepGroupboxContainer.Visible = false
+                            DepGroupbox.Visible = false
+                            return
+                        end
+                    else
+                        if Element.Value ~= Value then
+                            DepGroupboxContainer.Visible = false
+                            DepGroupbox.Visible = false
+                            return
+                        end
+                    end
+                end
+            end
+
+            DepGroupbox.Visible = true
+            if not Library.Searching then
+                DepGroupboxContainer.Visible = true
+                DepGroupbox:Resize()
+            elseif not CancelSearch then
+                Library:UpdateSearch(Library.SearchText)
+            end
+        end
+
+        function DepGroupbox:SetupDependencies(Dependencies)
+            for _, Dependency in Dependencies do
+                assert(typeof(Dependency) == "table", "Dependency should be a table.")
+                assert(Dependency[1] ~= nil, "Dependency is missing element.")
+                assert(Dependency[2] ~= nil, "Dependency is missing expected value.")
+            end
+
+            DepGroupbox.Dependencies = Dependencies
+            DepGroupbox:Update()
+        end
+
+        setmetatable(DepGroupbox, BaseGroupbox)
+
+        table.insert(Tab.DependencyGroupboxes, DepGroupbox)
+        table.insert(Library.DependencyBoxes, DepGroupbox :: any)
+
+        function DepGroupbox:Destroy()
+            DepGroupbox.Destroyed = true
+
+            if DepGroupbox.Connections then
+                for _, Connection in DepGroupbox.Connections do
+                    Connection:Disconnect()
+                end
+            end
+
+            for _, Element in DepGroupbox.Elements do
+                if Element.Destroy then
+                    Element:Destroy()
+                end
+            end
+
+            for _, SubDepbox in DepGroupbox.DependencyBoxes do
+                if SubDepbox.Destroy then
+                    SubDepbox:Destroy()
+                end
+            end
+
+            if DepGroupboxContainer then
+                DepGroupboxContainer:Destroy()
+            end
+
+            local ElemIdx = table.find(Tab.DependencyGroupboxes, DepGroupbox)
+            if ElemIdx then
+                table.remove(Tab.DependencyGroupboxes, ElemIdx)
+            end
+
+            local LibIdx = table.find(Library.DependencyBoxes, DepGroupbox)
+            if LibIdx then
+                table.remove(Library.DependencyBoxes, LibIdx)
+            end
+        end
+
+        return DepGroupbox
+    end
 
     BaseGroupbox.__index = Funcs
     BaseGroupbox.__namecall = function(_, Key, ...)
@@ -9581,14 +10616,14 @@ function Library:Notify(...)
         })
 
         CloseButton.MouseEnter:Connect(function()
-            Library:Tween(CloseButton, Library.TweenInfo, {
+            TweenService:Create(CloseButton, Library.TweenInfo, {
                 ImageTransparency = 0,
-            })
+            }):Play()
         end)
         CloseButton.MouseLeave:Connect(function()
-            Library:Tween(CloseButton, Library.TweenInfo, {
+            TweenService:Create(CloseButton, Library.TweenInfo, {
                 ImageTransparency = 0.5,
-            })
+            }):Play()
         end)
         CloseButton.MouseButton1Click:Connect(function()
             Data:Destroy("user")
@@ -9761,6 +10796,12 @@ function Library:Notify(...)
         end
     end
 
+    function Data:ChangeStep(NewStep)
+        if TimerFill and Data.Steps then
+            NewStep = math.clamp(NewStep or 0, 0, Data.Steps)
+            TimerFill.Size = UDim2.fromScale(NewStep / Data.Steps, 1)
+        end
+    end
 
     function Data:Destroy(Reason)
         if Data.Destroyed then
@@ -10441,12 +11482,37 @@ function Library:CreateWindow(WindowInfo)
         WindowInfo.BackgroundImage = Image
     end
 
+    function Window:SetFooter(Footer: string)
+        assert(typeof(Footer) == "string", "Expected string for footer got: " .. typeof(Footer))
+
+        FooterLabel.Text = Footer
+        WindowInfo.Footer = Footer
+    end
 
     function Window:SetAlwaysOnTop(Enabled: boolean)
         WindowInfo.AlwaysOnTop = Enabled == true
         SetAlwaysOnTop(Library.ScreenGui, WindowInfo.AlwaysOnTop)
     end
 
+    function Window:SetSnapping(Enabled: boolean, Distance: number?, Margin: number?, AvoidCoreGui: boolean?)
+        WindowInfo.Snapping = Enabled == true
+        WindowSnapConfig.Enabled = WindowInfo.Snapping
+
+        if Distance then
+            WindowInfo.SnapDistance = math.max(0, Distance)
+            WindowSnapConfig.Distance = WindowInfo.SnapDistance
+        end
+
+        if Margin then
+            WindowInfo.SnapMargin = math.max(0, Margin)
+            WindowSnapConfig.Margin = WindowInfo.SnapMargin
+        end
+
+        if AvoidCoreGui ~= nil then
+            WindowInfo.SnapAvoidCoreGui = AvoidCoreGui == true
+            WindowSnapConfig.AvoidCoreGui = WindowInfo.SnapAvoidCoreGui
+        end
+    end
 
     function Window:SetCornerRadius(Radius: number)
         assert(typeof(Radius) == "number", "Expected number for Radius got: " .. typeof(Radius))
@@ -10532,6 +11598,37 @@ function Library:CreateWindow(WindowInfo)
         end
     end
 
+    function Window:SetAnimations(Animations: { [string]: boolean }?, TabTransitionTime: number?, TabSwipeOffset: number?, TabSwipeFrom: ("left" | "right" | "top" | "bottom" | string)?)
+        if typeof(Animations) == "table" then
+            WindowInfo.Animations = Animations
+            Library.Animations = Animations
+        end
+
+        if typeof(TabTransitionTime) == "number" then
+            local TweenInfo = TweenInfo.new(
+                math.max(0, TabTransitionTime or 0.22),
+                Enum.EasingStyle.Quad,
+                Enum.EasingDirection.Out
+            )
+
+            WindowInfo.TabTransitionInfo = TweenInfo
+            Library.TabTransitionInfo = TweenInfo
+        end
+
+        if typeof(TabSwipeOffset) == "number" then
+            TabSwipeOffset = math.max(1, TabSwipeOffset)
+
+            WindowInfo.TabSwipeOffset = TabSwipeOffset
+            Library.TabSwipeOffset = TabSwipeOffset
+        end
+
+        if typeof(TabSwipeFrom) == "string" then
+            TabSwipeFrom = string.lower(TabSwipeFrom)
+
+            WindowInfo.TabSwipeFrom = TabSwipeFrom
+            Library.TabSwipeFrom = TabSwipeFrom
+        end
+    end
 
     local function ApplyCompact()
         IsCompact = Window:GetSidebarWidth() == WindowInfo.SidebarCompactWidth
@@ -10558,7 +11655,13 @@ function Library:CreateWindow(WindowInfo)
         end
     end
 
+    function Window:IsSidebarCompacted()
+        return IsCompact
+    end
 
+    function Window:SetCompact(State)
+        Window:SetSidebarWidth(State and WindowInfo.SidebarCompactWidth or LastExpandedWidth)
+    end
 
     function Window:GetSidebarWidth()
         return Tabs.Size.X.Offset
@@ -10922,6 +12025,35 @@ function Library:CreateWindow(WindowInfo)
                 LineJoinMode = Enum.LineJoinMode.Miter,
                 Parent = WarningText,
             })
+        end
+
+        function Tab:UpdateWarningBox(Info)
+            if typeof(Info.IsNormal) == "boolean" then
+                Tab.WarningBox.IsNormal = Info.IsNormal
+            end
+            if typeof(Info.LockSize) == "boolean" then
+                Tab.WarningBox.LockSize = Info.LockSize
+            end
+            if typeof(Info.Visible) == "boolean" then
+                Tab.WarningBox.Visible = Info.Visible
+            end
+            if typeof(Info.Title) == "string" then
+                Tab.WarningBox.Title = Info.Title
+            end
+            if typeof(Info.Text) == "string" then
+                Tab.WarningBox.Text = Info.Text
+            end
+
+            WarningBoxHolder.Visible = Tab.WarningBox.Visible
+            WarningTitle.Text = Tab.WarningBox.Title
+            WarningText.Text = Tab.WarningBox.Text
+            Tab:Resize(true)
+
+            WarningBox.BackgroundColor3 = Library.Registry[WarningBox].BackgroundColor3()
+            WarningBoxShadowOutline.Color = Library.Registry[WarningBoxShadowOutline].Color()
+            WarningBoxOutline.Color = Library.Registry[WarningBoxOutline].Color()
+            WarningTitle.TextColor3 = Library.Registry[WarningTitle].TextColor3()
+            WarningStroke.Color = Library.Registry[WarningStroke].Color()
         end
 
         function Tab:RefreshSides()
@@ -11931,6 +13063,405 @@ function Library:CreateWindow(WindowInfo)
         return Tab
     end
 
+    function Window:AddKeyTab(...)
+        local Name = nil
+        local Icon = nil
+        local Description = nil
+        local Tooltip = nil
+        local Order = nil
+
+        if select("#", ...) == 1 and typeof(...) == "table" then
+            local Info = select(1, ...)
+            Name = Info.Name or "Tab"
+            Icon = Info.Icon
+            Description = Info.Description
+            Tooltip = Info.Tooltip
+            Order = Info.Order
+        else
+            Name = select(1, ...) or "Tab"
+            Icon = select(2, ...)
+            Description = select(3, ...)
+            Order = select(4, ...)
+        end
+
+        if not tonumber(Order) then
+            Order = #Tabs:GetChildren()
+        end
+
+        Icon = Icon or "key"
+
+        local TabButton: TextButton
+        local TabIndicator
+        local TabLabel
+        local TabIcon
+
+        local TabContainer
+
+        Icon = if Icon == "key" then KeyIcon else Library:GetCustomIcon(Icon)
+        do
+            TabButton = New("TextButton", {
+                BackgroundColor3 = "MainColor",
+                BackgroundTransparency = 1,
+                Size = UDim2.new(1, 0, 0, 40),
+                Text = "",
+                LayoutOrder = Order,
+                Parent = Tabs,
+            })
+            New("UICorner", {
+                CornerRadius = UDim.new(0, TabButtonsStyle.CornerRadius),
+                Parent = TabButton,
+            })
+
+            if TabButtonsStyle.Indicator then
+                TabIndicator = New("Frame", {
+                    AnchorPoint = Vector2.new(1, 0.5),
+                    BackgroundColor3 = "AccentColor",
+                    BackgroundTransparency = 1,
+                    Position = UDim2.new(0, -2, 0.5, 0),
+                    Size = UDim2.fromOffset(TabButtonsStyle.IndicatorWidth, TabButtonsStyle.IndicatorHeight),
+                    Parent = TabButton,
+                })
+
+                New("UICorner", {
+                    CornerRadius = UDim.new(1, 0),
+                    Parent = TabIndicator,
+                })
+            end
+
+            local ButtonHolder = New("Frame", {
+                BackgroundTransparency = 1,
+                Size = UDim2.fromScale(1, 1),
+                Parent = TabButton,
+            })
+            local ButtonPadding = New("UIPadding", {
+                PaddingBottom = UDim.new(0, IsCompact and 6 or 11),
+                PaddingLeft = UDim.new(0, IsCompact and 6 or 12),
+                PaddingRight = UDim.new(0, IsCompact and 6 or 12),
+                PaddingTop = UDim.new(0, IsCompact and 6 or 11),
+                Parent = ButtonHolder,
+            })
+
+            TabLabel = New("TextLabel", {
+                BackgroundTransparency = 1,
+                Position = UDim2.fromOffset(30, 0),
+                Size = UDim2.new(1, -30, 1, 0),
+                Text = Name,
+                TextSize = 16,
+                TextTransparency = 0.5,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                Visible = not IsCompact,
+                Parent = ButtonHolder,
+            })
+
+            if Icon then
+                TabIcon = New("ImageLabel", {
+                    ImageColor3 = Icon.Custom and "WhiteColor" or "AccentColor",
+                    ImageTransparency = 0.5,
+                    ScaleType = Enum.ScaleType.Fit,
+                    Size = UDim2.fromScale(1, 1),
+                    SizeConstraint = IsCompact and Enum.SizeConstraint.RelativeXY or Enum.SizeConstraint.RelativeYY,
+                    Parent = ButtonHolder,
+                })
+                Library:ApplyLucideIcon(TabIcon, Icon)
+            end
+
+            table.insert(Library.TabButtons, {
+                Label = TabLabel,
+                Padding = ButtonPadding,
+                Icon = TabIcon,
+            })
+
+            TabContainer = New("ScrollingFrame", {
+                AutomaticCanvasSize = Enum.AutomaticSize.Y,
+                BackgroundTransparency = 1,
+                CanvasSize = UDim2.fromScale(0, 0),
+                ScrollBarThickness = 0,
+                Position = UDim2.fromScale(0, 0),
+                Size = UDim2.fromScale(1, 1),
+                Visible = false,
+                Parent = Container,
+            })
+            New("UIListLayout", {
+                HorizontalAlignment = Enum.HorizontalAlignment.Center,
+                Padding = UDim.new(0, 8),
+                VerticalAlignment = Enum.VerticalAlignment.Center,
+                Parent = TabContainer,
+            })
+            New("UIPadding", {
+                PaddingLeft = UDim.new(0, 1),
+                PaddingRight = UDim.new(0, 1),
+                Parent = TabContainer,
+            })
+        end
+
+        local Tab = {
+            Description = Description,
+            IsKeyTab = true,
+
+            Tooltip = Tooltip,
+            TooltipTable = nil,
+
+            Elements = {},
+
+            Window = Window,
+            Button = TabButton,
+            Container = TabContainer
+        }
+
+        function Tab:AddKeyBox(Callback)
+            assert(typeof(Callback) == "function", "Callback must be a function")
+
+            local Holder = New("Frame", {
+                BackgroundTransparency = 1,
+                Size = UDim2.new(0.75, 0, 0, 21),
+                Parent = TabContainer,
+            })
+
+            local Box = New("TextBox", {
+                BackgroundColor3 = "MainColor",
+                PlaceholderText = "Key",
+                Size = UDim2.new(1, -71, 1, 0),
+                TextSize = 14,
+                TextXAlignment = Enum.TextXAlignment.Left,
+                Parent = Holder,
+            })
+            New("UIPadding", {
+                PaddingLeft = UDim.new(0, 8),
+                PaddingRight = UDim.new(0, 8),
+                Parent = Box,
+            })
+            local BoxStroke = New("UIStroke", {
+                Color = "OutlineColor",
+                Parent = Box,
+            })
+            table.insert(
+                Library.Corners,
+                New("UICorner", {
+                    CornerRadius = UDim.new(0, Library.CornerRadius / 2),
+                    Parent = Box,
+                })
+            )
+
+            Box.Focused:Connect(function()
+                Library.Registry[BoxStroke].Color = "AccentColor"
+                TweenService:Create(BoxStroke, Library.TweenInfo, {
+                    Color = Library.Scheme.AccentColor,
+                }):Play()
+            end)
+
+            Box.FocusLost:Connect(function()
+                Library.Registry[BoxStroke].Color = "OutlineColor"
+                TweenService:Create(BoxStroke, Library.TweenInfo, {
+                    Color = Library.Scheme.OutlineColor,
+                }):Play()
+            end)
+
+            local Button = New("TextButton", {
+                AnchorPoint = Vector2.new(1, 0),
+                BackgroundColor3 = "MainColor",
+                Position = UDim2.fromScale(1, 0),
+                Size = UDim2.new(0, 63, 1, 0),
+                Text = "Execute",
+                TextSize = 14,
+                TextTransparency = 0.4,
+                Parent = Holder,
+            })
+            New("UIStroke", {
+                Color = "OutlineColor",
+                Parent = Button,
+            })
+            table.insert(
+                Library.Corners,
+                New("UICorner", {
+                    CornerRadius = UDim.new(0, Library.CornerRadius / 2),
+                    Parent = Button,
+                })
+            )
+
+            Button.MouseEnter:Connect(function()
+                TweenService:Create(Button, Library.TweenInfo, {
+                    TextTransparency = 0,
+                }):Play()
+            end)
+
+            Button.MouseLeave:Connect(function()
+                TweenService:Create(Button, Library.TweenInfo, {
+                    TextTransparency = 0.4,
+                }):Play()
+            end)
+
+            Button.InputBegan:Connect(function(Input)
+                if not IsClickInput(Input) then
+                    return
+                end
+
+                if not Library:MouseIsOverFrame(Button, Input.Position) then
+                    return
+                end
+
+                Callback(Box.Text)
+            end)
+        end
+
+        function Tab:Destroy()
+            if TabContainer then
+                TabContainer:Destroy()
+            end
+
+            if TabButton then
+                for Index, Entry in Library.TabButtons do
+                    if typeof(Entry) == "table" and Entry.Button == TabButton then
+                        table.remove(Library.TabButtons, Index)
+                        break
+                    end
+                end
+
+                TabButton:Destroy()
+            end
+
+            Library.Tabs[Name] = nil
+        end
+
+        function Tab:SetOrder(NewOrder: number)
+            Order = NewOrder
+            TabButton.LayoutOrder = Order
+        end
+
+        function Tab:RefreshSides() end
+        function Tab:Resize() end
+        function Tab:UpdateCorners() end
+
+        function Tab:Hover(Hovering)
+            if Library.ActiveTab == Tab then
+                return
+            end
+
+            TweenService:Create(TabLabel, Library.TweenInfo, {
+                TextTransparency = Hovering and 0.25 or 0.5,
+            }):Play()
+            if TabIcon then
+                TweenService:Create(TabIcon, Library.TweenInfo, {
+                    ImageTransparency = Hovering and 0.25 or 0.5,
+                }):Play()
+            end
+        end
+
+        function Tab:Show()
+            if Library.ActiveTab == Tab then
+                return
+            end
+
+            if Library.ActiveTab then
+                Library.ActiveTab:Hide()
+            end
+
+            TweenService:Create(TabButton, Library.TweenInfo, {
+                BackgroundTransparency = 0,
+            }):Play()
+
+            if TabIndicator then
+                TweenService:Create(TabIndicator, Library.TweenInfo, {
+                    BackgroundTransparency = 0,
+                }):Play()
+            end
+
+            TweenService:Create(TabLabel, Library.TweenInfo, {
+                TextTransparency = 0,
+            }):Play()
+
+            if TabIcon then
+                TweenService:Create(TabIcon, Library.TweenInfo, {
+                    ImageTransparency = 0,
+                }):Play()
+            end
+
+            Library:PlayTabAnimation(Tab, true)
+
+            if Description then
+                Window:ShowTabInfo(Name, Description)
+            end
+
+            Tab:RefreshSides()
+
+            Library.ActiveTab = Tab
+
+            if Library.Searching then
+                Library:UpdateSearch(Library.SearchText)
+            end
+        end
+
+        function Tab:Hide()
+            TweenService:Create(TabButton, Library.TweenInfo, {
+                BackgroundTransparency = 1,
+            }):Play()
+
+            if TabIndicator then
+                TweenService:Create(TabIndicator, Library.TweenInfo, {
+                    BackgroundTransparency = 1,
+                }):Play()
+            end
+
+            TweenService:Create(TabLabel, Library.TweenInfo, {
+                TextTransparency = 0.5,
+            }):Play()
+
+            if TabIcon then
+                TweenService:Create(TabIcon, Library.TweenInfo, {
+                    ImageTransparency = 0.5,
+                }):Play()
+            end
+
+            Library:PlayTabAnimation(Tab, false)
+            Window:HideTabInfo()
+
+            Library.PreviousTab = Tab
+            Library.ActiveTab = nil
+        end
+
+        function Tab:SetVisible(Visible: boolean)
+            TabButton.Visible = Visible
+
+            if not Visible and Library.ActiveTab == Tab then
+                Tab:Hide()
+            end
+        end
+
+        function Tab:SetTooltip(Text: string?)
+            Tab.Tooltip = Text
+
+            if Tab.TooltipTable then
+                Tab.TooltipTable:Destroy()
+                Tab.TooltipTable = nil
+            end
+
+            if typeof(Text) == "string" then
+                Tab.TooltipTable = Library:AddTooltip(Text, nil, TabButton)
+            end
+        end
+
+        if typeof(Tooltip) == "string" then
+            Tab.TooltipTable = Library:AddTooltip(Tooltip, nil, TabButton)
+        end
+
+        if not Library.ActiveTab then
+            Tab:Show()
+        end
+
+        TabButton.MouseEnter:Connect(function()
+            Tab:Hover(true)
+        end)
+        TabButton.MouseLeave:Connect(function()
+            Tab:Hover(false)
+        end)
+        TabButton.MouseButton1Click:Connect(Tab.Show)
+
+        Tab.Container = TabContainer
+        setmetatable(Tab, BaseGroupbox)
+
+        Library.Tabs[Name] = Tab
+
+        return Tab
+    end
 
     function Window:AddDialog(Idx, Info)
         Info = Library:Validate(Info, Templates.Dialog)
@@ -12174,6 +13705,10 @@ function Library:CreateWindow(WindowInfo)
             _Sep2.Visible = HasButtons
         end
 
+        function Dialog:SetTitle(Title)
+            TitleLabel.Text = Title
+            Dialog:Resize()
+        end
 
         function Dialog:SetDescription(Description)
             DescriptionLabel.Text = Description
@@ -12222,7 +13757,17 @@ function Library:CreateWindow(WindowInfo)
             end
         end
 
+        function Dialog:SetButtonDisabled(ButtonIdx, Disabled)
+            if FooterButtonsList[ButtonIdx] and type(FooterButtonsList[ButtonIdx].SetDisabled) == "function" then
+                FooterButtonsList[ButtonIdx]:SetDisabled(Disabled)
+            end
+        end
 
+        function Dialog:SetButtonOrder(ButtonIdx, Order)
+            if FooterButtonsList[ButtonIdx] and FooterButtonsList[ButtonIdx].Container then
+                FooterButtonsList[ButtonIdx].Container.LayoutOrder = Order
+            end
+        end
 
         function Dialog:AddFooterButton(ButtonIdx, ButtonInfo)
             Dialog:RemoveFooterButton(ButtonIdx)
@@ -12487,60 +14032,31 @@ function Library:CreateWindow(WindowInfo)
             ModalElement.Modal = Library.Toggled
         end
 
-        if not Library.IsMobile then
+        if Library.Toggled and not Library.IsMobile then
             local ShowCursorBinding = Library.ShowCursorBinding
+            Library.OriginalMouseIconEnabled = UserInputService.MouseIconEnabled
 
-            if Library.ShowCustomCursor then
-                -- Keep the custom cursor visible at all times, even with the UI
-                -- closed and regardless of the camera mode (third person).
-                Library.OriginalMouseIconEnabled = UserInputService.MouseIconEnabled
+            pcall(function() RunService:UnbindFromRenderStep(ShowCursorBinding) end)
+            RunService:BindToRenderStep(ShowCursorBinding, Enum.RenderPriority.Last.Value, function()
+                UserInputService.MouseIconEnabled = not Library.ShowCustomCursor
 
-                pcall(function() RunService:UnbindFromRenderStep(ShowCursorBinding) end)
-                RunService:BindToRenderStep(ShowCursorBinding, Enum.RenderPriority.Last.Value, function()
-                    UserInputService.MouseIconEnabled = false
+                Cursor.Position = UDim2.fromOffset(Mouse.X, Mouse.Y)
+                Cursor.Visible = Library.ShowCustomCursor
 
-                    if Cursor then
-                        Cursor.Position = UDim2.fromOffset(Mouse.X, Mouse.Y)
-                        Cursor.Visible = true
-                    end
-
-                    if Library.Unloaded == true then
-                        RestoreMouseIcon()
-                    end
-                end)
-            end
-
-            if Library.Toggled then
-                if not Library.ShowCustomCursor then
-                    Library.OriginalMouseIconEnabled = UserInputService.MouseIconEnabled
-
-                    pcall(function() RunService:UnbindFromRenderStep(ShowCursorBinding) end)
-                    RunService:BindToRenderStep(ShowCursorBinding, Enum.RenderPriority.Last.Value, function()
-                        UserInputService.MouseIconEnabled = not Library.ShowCustomCursor
-
-                        if Cursor then
-                            Cursor.Position = UDim2.fromOffset(Mouse.X, Mouse.Y)
-                            Cursor.Visible = Library.ShowCustomCursor
-                        end
-
-                        if Library.Unloaded == true or not (Library.Toggled and ScreenGui and ScreenGui.Parent) then
-                            RestoreMouseIcon()
-                        end
-                    end)
-                end
-            elseif not Library.Toggled then
-                if not Library.ShowCustomCursor then
+                if Library.Unloaded == true or not (Library.Toggled and ScreenGui and ScreenGui.Parent) then
                     RestoreMouseIcon()
                 end
-                TooltipLabel.Visible = false
+            end)
+        elseif not Library.Toggled then
+            RestoreMouseIcon()
+            TooltipLabel.Visible = false
 
-                for _, Option in Library.Options do
-                    if Option.Type == "ColorPicker" then
-                        Option.ColorMenu:Close()
-                        Option.ContextMenu:Close()
-                    elseif Option.Type == "Dropdown" or Option.Type == "KeyPicker" then
-                        Option.Menu:Close()
-                    end
+            for _, Option in Library.Options do
+                if Option.Type == "ColorPicker" then
+                    Option.ColorMenu:Close()
+                    Option.ContextMenu:Close()
+                elseif Option.Type == "Dropdown" or Option.Type == "KeyPicker" then
+                    Option.Menu:Close()
                 end
             end
         end
@@ -12726,6 +14242,681 @@ function Library:CreateWindow(WindowInfo)
     return Window
 end
 
+function Library:CreateLoading(LoadingInfo)
+    if Library.ActiveLoading then
+        warn("Loading GUI already exists, you cannot create multiple Loading GUIs.")
+        return Library.ActiveLoading
+    end
+
+    LoadingInfo = Library:Validate(LoadingInfo, Templates.Loading)
+
+    local Loading = {
+        CurrentStep = LoadingInfo.CurrentStep,
+        TotalSteps = LoadingInfo.TotalSteps,
+
+        ShowSidebar = LoadingInfo.ShowSidebar,
+        AutoResizeHeight = LoadingInfo.AutoResizeHeight,
+        AlwaysOnTop = LoadingInfo.AlwaysOnTop,
+
+        IsError = false,
+        Destroyed = false,
+
+        WindowWidth = LoadingInfo.WindowWidth,
+        WindowHeight = LoadingInfo.WindowHeight,
+        BaseWindowHeight = LoadingInfo.WindowHeight,
+        WindowErrorHeight = LoadingInfo.WindowHeight,
+
+        ContentWidth = LoadingInfo.ContentWidth,
+        SidebarWidth = LoadingInfo.SidebarWidth,
+    }
+
+    local ScreenGui = New("ScreenGui", {
+        Name = "ObsidianLoading",
+        DisplayOrder = 999,
+        ResetOnSpawn = false
+    })
+    ParentUI(ScreenGui)
+    Loading.ScreenGui = ScreenGui
+    SetAlwaysOnTop(ScreenGui, LoadingInfo.AlwaysOnTop)
+
+    ScreenGui.DescendantRemoving:Connect(function(Instance)
+        task.defer(function()
+            if Instance.Parent and Instance:IsDescendantOf(ScreenGui) then
+                return
+            end
+
+            Library:RemoveFromRegistry(Instance)
+        end)
+    end)
+
+    local MainFrame = New("TextButton", {
+        Name = "Main",
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        BackgroundColor3 = function()
+            return Library:GetBetterColor(Library.Scheme.BackgroundColor, -1)
+        end,
+        Position = UDim2.fromScale(0.5, 0.5),
+        Size = UDim2.fromOffset(Loading.ShowSidebar and (Loading.ContentWidth + Loading.SidebarWidth) or Loading.WindowWidth, Loading.WindowHeight),
+        ClipsDescendants = true,
+        Text = "",
+        AutoButtonColor = false,
+        Parent = ScreenGui,
+    })
+    Library:AddOutline(MainFrame)
+    table.insert(Library.Corners, New("UICorner", { CornerRadius = UDim.new(0, Library.CornerRadius), Parent = MainFrame }))
+
+    local MainScale = New("UIScale", {
+        Scale = Library.IsMobile and 0.8 or 1,
+        Parent = MainFrame
+    })
+    table.insert(Library.Scales, MainScale)
+    Library.ScalesOffset[MainScale] = Library.IsMobile and 0.2 or 0
+
+    local Container = New("Frame", {
+        Name = "Content",
+        BackgroundTransparency = 1,
+        Position = UDim2.fromOffset(0, 0),
+        Size = UDim2.new(0, Loading.ContentWidth, 1, 0),
+        Parent = MainFrame,
+    })
+
+    local SideBar = New("Frame", {
+        Name = "SideBar",
+        BackgroundTransparency = 1,
+        Position = UDim2.fromOffset(Loading.ContentWidth, 0),
+        Size = UDim2.new(0, Loading.ShowSidebar and Loading.SidebarWidth or 0, 1, 0),
+        ClipsDescendants = true,
+        Visible = Loading.ShowSidebar,
+        Parent = MainFrame,
+    })
+    local SidebarCorner = New("UICorner", { CornerRadius = UDim.new(0, Library.CornerRadius), Parent = SideBar })
+    table.insert(Library.Corners, SidebarCorner)
+
+    Library:AddOutline(SideBar)
+
+    local SidebarDivider = New("Frame", {
+        BackgroundColor3 = "OutlineColor",
+        BorderSizePixel = 0,
+        Position = UDim2.fromOffset(0, 0),
+        Size = UDim2.new(0, 1, 1, 0),
+        Visible = Loading.ShowSidebar,
+        Parent = SideBar,
+    })
+
+    local TopBar = New("Frame", {
+        Name = "TopBar",
+        BackgroundTransparency = 1,
+        Size = UDim2.new(1, 0, 0, 48),
+        ZIndex = 2,
+        Parent = Container,
+    })
+    Library:MakeDraggable(MainFrame, TopBar, true, true)
+
+    local TitleHolder = New("Frame", {
+        BackgroundTransparency = 1,
+        Size = UDim2.new(1, 0, 1, 0),
+        Parent = TopBar,
+    })
+    New("UIListLayout", {
+        FillDirection = Enum.FillDirection.Horizontal,
+        HorizontalAlignment = Enum.HorizontalAlignment.Left,
+        VerticalAlignment = Enum.VerticalAlignment.Center,
+        Padding = UDim.new(0, 6),
+        Parent = TitleHolder,
+    })
+    New("UIPadding", {
+        PaddingLeft = UDim.new(0, 12),
+        Parent = TitleHolder,
+    })
+
+    if LoadingInfo.Icon then
+        local Icon = Library:GetCustomIcon(LoadingInfo.Icon)
+        local _WindowIcon = New("ImageLabel", {
+            Size = LoadingInfo.IconSize,
+            Parent = TitleHolder,
+        })
+        if Icon then
+            Library:ApplyLucideIcon(_WindowIcon, Icon)
+        end
+    else
+        local _WindowIcon = New("TextLabel", {
+            BackgroundTransparency = 1,
+            Size = LoadingInfo.IconSize,
+            Text = LoadingInfo.Title:sub(1, 1),
+            TextScaled = true,
+            Visible = false,
+            Parent = TitleHolder,
+        })
+    end
+
+    local TitleX = Library:GetTextBounds(
+        LoadingInfo.Title,
+        Library.Scheme.Font,
+        20,
+        (TitleHolder.AbsoluteSize.X / Library.DPIScale) - (LoadingInfo.Icon and (LoadingInfo.IconSize.X.Offset + 6) or 0) - 12
+    )
+    local _WindowTitle = New("TextLabel", {
+        BackgroundTransparency = 1,
+        Size = UDim2.new(0, TitleX, 1, 0),
+        Text = LoadingInfo.Title,
+        TextSize = 20,
+        Parent = TitleHolder,
+    })
+
+    Library:MakeLine(Container, {
+        Position = UDim2.fromOffset(0, 48),
+        Size = UDim2.new(1, 0, 0, 1),
+    })
+
+    local InnerContent = New("Frame", {
+        Name = "InnerContent",
+        BackgroundTransparency = 1,
+        Position = UDim2.fromOffset(0, 49),
+        Size = UDim2.new(1, 0, 1, -49),
+        Parent = Container,
+    })
+
+    New("UIListLayout", {
+        FillDirection = Enum.FillDirection.Vertical,
+        HorizontalAlignment = Enum.HorizontalAlignment.Center,
+        VerticalAlignment = Enum.VerticalAlignment.Center,
+        Padding = UDim.new(0, 12),
+        Parent = InnerContent,
+    })
+
+    local IconHolder = New("Frame", {
+        Name = "IconHolder",
+        BackgroundTransparency = 1,
+        Size = UDim2.fromOffset(64, 64),
+        Parent = InnerContent,
+    })
+
+    local LoaderIcon = Library:GetCustomIcon(LoadingInfo.LoadingIcon)
+    local LoadingIcon = New("ImageLabel", {
+        Name = "LoaderIcon",
+        AnchorPoint = Vector2.new(0.5, 0.5),
+        BackgroundTransparency = 1,
+        Position = UDim2.fromScale(0.5, 0.5),
+        Size = UDim2.fromScale(1, 1),
+        ImageColor3 = LoadingInfo.LoadingIconColor or ((LoadingInfo.LoadingIcon == Templates.Loading.LoadingIcon) and "AccentColor" or "WhiteColor"),
+        Parent = IconHolder,
+    })
+    if LoaderIcon then
+        Library:ApplyLucideIcon(LoadingIcon, LoaderIcon)
+    end
+
+    local RotationTween
+    if LoadingInfo.LoadingIconTweenTime > 0 then
+        RotationTween = TweenService:Create(
+            LoadingIcon,
+            TweenInfo.new(LoadingInfo.LoadingIconTweenTime, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1),
+            { Rotation = 360 }
+        )
+        RotationTween:Play()
+    end
+
+    local MessageLabel = New("TextLabel", {
+        BackgroundTransparency = 1,
+        AutomaticSize = Loading.AutoResizeHeight and Enum.AutomaticSize.Y or Enum.AutomaticSize.XY,
+        Size = Loading.AutoResizeHeight and UDim2.new(1, -60, 0, 0) or UDim2.fromOffset(0, 0),
+        Text = "",
+        TextSize = 18,
+        TextWrapped = Loading.AutoResizeHeight,
+        Parent = InnerContent,
+    })
+
+    local DescriptionLabel = New("TextLabel", {
+        BackgroundTransparency = 1,
+        AutomaticSize = Loading.AutoResizeHeight and Enum.AutomaticSize.Y or Enum.AutomaticSize.XY,
+        Size = Loading.AutoResizeHeight and UDim2.new(1, -60, 0, 0) or UDim2.fromOffset(0, 0),
+        Text = "",
+        TextSize = 14,
+        TextTransparency = 0.5,
+        TextWrapped = Loading.AutoResizeHeight,
+        Parent = InnerContent,
+    })
+
+    local SliderBar = New("Frame", {
+        BackgroundColor3 = "MainColor",
+        Size = UDim2.new(0.7, 0, 0, 15),
+        Parent = InnerContent,
+    })
+    Library:AddOutline(SliderBar)
+    table.insert(Library.Corners, New("UICorner", { CornerRadius = UDim.new(0, Library.CornerRadius / 2), Parent = SliderBar }))
+
+    local SliderFill = New("Frame", {
+        BackgroundColor3 = "AccentColor",
+        BorderSizePixel = 0,
+        Size = UDim2.fromScale(0, 1),
+        Parent = SliderBar,
+    })
+    table.insert(Library.Corners, New("UICorner", { CornerRadius = UDim.new(0, Library.CornerRadius / 2), Parent = SliderFill }))
+
+    local ProgressLabel = New("TextLabel", {
+        BackgroundTransparency = 1,
+        Size = UDim2.fromScale(1, 1),
+        Text = "",
+        TextSize = 14,
+        ZIndex = 2,
+        Parent = SliderBar,
+    })
+    New("UIStroke", {
+        ApplyStrokeMode = Enum.ApplyStrokeMode.Contextual,
+        Color = "DarkColor",
+        LineJoinMode = Enum.LineJoinMode.Miter,
+        Parent = ProgressLabel,
+    })
+
+    local SidebarScrolling = New("ScrollingFrame", {
+        BackgroundTransparency = 1,
+        BorderSizePixel = 0,
+        CanvasSize = UDim2.new(0, 0, 0, 0),
+        Size = UDim2.fromScale(1, 1),
+        ScrollBarThickness = 2,
+        ScrollBarImageColor3 = "OutlineColor",
+        Parent = SideBar,
+    })
+    local SidebarList = New("UIListLayout", {
+        Padding = UDim.new(0, 8),
+        SortOrder = Enum.SortOrder.LayoutOrder,
+        Parent = SidebarScrolling,
+    })
+    New("UIPadding", {
+        PaddingBottom = UDim.new(0, 12),
+        PaddingLeft = UDim.new(0, 12),
+        PaddingRight = UDim.new(0, 12),
+        PaddingTop = UDim.new(0, 12),
+        Parent = SidebarScrolling,
+    })
+
+    local SidebarObject = {
+        Elements = {},
+        DependencyBoxes = {},
+        Tabboxes = {},
+
+        BoxHolder = SidebarScrolling,
+        Container = SidebarScrolling,
+
+        Resize = function(self)
+            SidebarScrolling.CanvasSize = UDim2.fromOffset(0, SidebarList.AbsoluteContentSize.Y + 24)
+        end,
+        Tab = {
+            Elements = {},
+            DependencyBoxes = {},
+            DependencyGroupboxes = {},
+            Tabboxes = {},
+        },
+    }
+
+    SidebarList:GetPropertyChangedSignal("AbsoluteContentSize"):Connect(function()
+        SidebarObject:Resize()
+    end)
+
+    setmetatable(SidebarObject, BaseGroupbox)
+    Loading.Sidebar = SidebarObject
+
+    local ErrorFrame = New("Frame", {
+        Name = "Error",
+        BackgroundTransparency = 1,
+        Position = UDim2.fromOffset(0, 49),
+        Size = UDim2.new(1, 0, 1, -49),
+        ClipsDescendants = true,
+        Visible = false,
+        Parent = Container,
+    })
+
+    local _ErrorTitle = New("TextLabel", {
+        BackgroundTransparency = 1,
+        Position = UDim2.fromOffset(15, 15),
+        Size = UDim2.new(1, -30, 0, 18),
+        Text = "Error",
+        TextColor3 = "RedColor",
+        TextSize = 18,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        Parent = ErrorFrame,
+    })
+
+    local ErrorLabel = New("TextLabel", {
+        BackgroundTransparency = 1,
+        Position = UDim2.fromOffset(15, 39),
+        Size = UDim2.new(1, -30, 1, -90),
+        Text = "Error Message",
+        TextSize = 14,
+        TextTransparency = 0.2,
+        TextWrapped = true,
+        TextXAlignment = Enum.TextXAlignment.Left,
+        TextYAlignment = Enum.TextYAlignment.Top,
+        Parent = ErrorFrame,
+    })
+
+    local ErrorButtonsDivider = New("Frame", {
+        BackgroundColor3 = "OutlineColor",
+        BackgroundTransparency = 0,
+        BorderSizePixel = 0,
+        AnchorPoint = Vector2.new(0.5, 0),
+        Position = UDim2.new(0.5, 0, 1, -48),
+        Size = UDim2.new(1, -30, 0, 1),
+        Visible = false,
+        Parent = ErrorFrame,
+    })
+
+    local ErrorButtonsHolder = New("Frame", {
+        AnchorPoint = Vector2.new(0.5, 1),
+        BackgroundTransparency = 1,
+        Position = UDim2.new(0.5, 0, 1, 0),
+        Size = UDim2.new(1, 0, 0, 42),
+        Visible = false,
+        Parent = ErrorFrame,
+    })
+    New("UIListLayout", {
+        Padding = UDim.new(0, 8),
+        FillDirection = Enum.FillDirection.Horizontal,
+        HorizontalAlignment = Enum.HorizontalAlignment.Right,
+        VerticalAlignment = Enum.VerticalAlignment.Center,
+        SortOrder = Enum.SortOrder.LayoutOrder,
+        Parent = ErrorButtonsHolder,
+    })
+    New("UIPadding", {
+        PaddingTop = UDim.new(0, 5),
+        PaddingBottom = UDim.new(0, 15),
+        PaddingRight = UDim.new(0, 15),
+        Parent = ErrorButtonsHolder,
+    })
+
+    function Loading:UpdateLayout()
+        if Loading.IsError then
+            Loading:RecalculateErrorHeight()
+        end
+
+        local ShowSidebar = Loading.ShowSidebar
+        local FinalWidth = ShowSidebar and (Loading.ContentWidth + Loading.SidebarWidth) or Loading.WindowWidth
+        local FinalHeight = Loading.IsError and Loading.WindowErrorHeight or Loading.WindowHeight
+
+        if ShowSidebar then
+            SideBar.Visible = true
+            SidebarDivider.Visible = true
+        end
+
+        TweenService:Create(MainFrame, Library.TweenInfo, { Size = UDim2.fromOffset(FinalWidth, FinalHeight) }):Play()
+        TweenService:Create(SideBar, Library.TweenInfo, { Position = UDim2.fromOffset(Loading.ContentWidth, 0), Size = UDim2.new(0, ShowSidebar and Loading.SidebarWidth or 0, 1, 0) }):Play()
+        TweenService:Create(Container, Library.TweenInfo, { Size = UDim2.new(0, ShowSidebar and Loading.ContentWidth or Loading.WindowWidth, 1, 0) }):Play()
+
+        if not ShowSidebar then
+            task.delay(Library.TweenInfo.Time, function()
+                if not Loading.ShowSidebar then
+                    SideBar.Visible = false
+                    SidebarDivider.Visible = false
+                end
+            end)
+        end
+    end
+
+    function Loading:RecalculateLoadingHeight()
+        if not Loading.AutoResizeHeight then
+            return
+        end
+
+        local RequiredHeight =
+              49 
+            + 48 
+            + InnerContent.UIListLayout.AbsoluteContentSize.Y
+
+        Loading.WindowHeight = math.max(Loading.BaseWindowHeight, RequiredHeight)
+    end
+
+    function Loading:SetMessage(Text)
+        MessageLabel.Text = Text
+
+        if Loading.AutoResizeHeight then
+            Loading:RecalculateLoadingHeight()
+            Loading:UpdateLayout()
+        end
+    end
+
+    function Loading:SetDescription(Text)
+        DescriptionLabel.Text = Text
+
+        if Loading.AutoResizeHeight then
+            Loading:RecalculateLoadingHeight()
+            Loading:UpdateLayout()
+        end
+    end
+
+    function Loading:SetLoadingIcon(Icon)
+        local IconData = Library:GetCustomIcon(Icon)
+        assert(IconData, "Image must be a valid Roblox asset or a valid URL or a valid lucide icon.")
+
+        Library:ApplyLucideIcon(LoadingIcon, IconData)
+    end
+
+    function Loading:SetLoadingIconTweenTime(TweenTime)
+        if RotationTween then
+            StopTween(RotationTween, true)
+            RotationTween = nil
+        end
+
+        if TweenTime > 0 then
+            RotationTween = TweenService:Create(
+                LoadingIcon,
+                TweenInfo.new(TweenTime, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, -1),
+                { Rotation = 360 }
+            )
+            RotationTween:Play()
+        else
+            LoadingIcon.Rotation = 0
+        end
+    end
+
+    function Loading:SetLoadingIconColor(Color)
+        LoadingIcon.ImageColor3 = Color
+    end
+
+    function Loading:SetCurrentStep(Step)
+        Loading.CurrentStep = math.clamp(Step, 0, Loading.TotalSteps)
+
+        local Progress = Loading.CurrentStep / Loading.TotalSteps
+        TweenService:Create(SliderFill, Library.TweenInfo, { Size = UDim2.fromScale(Progress, 1) }):Play()
+
+        ProgressLabel.Text = string.format("%d/%d", Loading.CurrentStep, Loading.TotalSteps)
+    end
+
+    function Loading:SetTotalSteps(Steps)
+        Loading.TotalSteps = Steps
+        Loading:SetCurrentStep(Loading.CurrentStep)
+    end
+
+    function Loading:SetWindowHeight(Height)
+        Loading.WindowHeight = Height
+        Loading:UpdateLayout()
+    end
+
+    function Loading:SetWindowWidth(Width)
+        Loading.WindowWidth = Width
+        Loading:UpdateLayout()
+    end
+
+    function Loading:SetContentWidth(Width)
+        Loading.ContentWidth = Width
+        Loading:UpdateLayout()
+    end
+
+    function Loading:SetSidebarWidth(Width)
+        Loading.SidebarWidth = Width
+        Loading:UpdateLayout()
+    end
+
+    function Loading:ShowSidebarPage(Bool)
+        Loading.ShowSidebar = Bool
+        Loading:UpdateLayout()
+    end
+
+    function Loading:ShowErrorPage(Enabled)
+        Loading.IsError = Enabled
+        InnerContent.Visible = not Enabled
+        ErrorFrame.Visible = Enabled
+
+        if Loading.ShowSidebar then
+            Loading:ShowSidebarPage(not Enabled)
+        else
+            Loading:UpdateLayout()
+        end
+    end
+
+    function Loading:RecalculateErrorHeight()
+        local TargetWidth = (Loading.ShowSidebar and Loading.ContentWidth or Loading.WindowWidth) - 30
+        local _, ErrorY = Library:GetTextBounds(ErrorLabel.Text, Library.Scheme.Font, 14, TargetWidth)
+
+        ErrorLabel.Size = UDim2.new(1, -30, 0, ErrorY)
+
+        local HasButtons = ErrorButtonsHolder.Visible
+        local RequiredHeight =
+              49                        
+            + 15                        
+            + 18                        
+            + 6                         
+            + ErrorY                    
+            + 15                        
+            + (HasButtons and 48 or 0)  
+
+        Loading.WindowErrorHeight = RequiredHeight 
+    end
+
+    function Loading:SetErrorMessage(Text)
+        ErrorLabel.Text = Text
+        Loading:UpdateLayout()
+    end
+
+    function Loading:SetErrorButtons(Buttons)
+        assert(typeof(Buttons) == "table", "Buttons must be a table")
+
+        for _, button in ErrorButtonsHolder:GetChildren() do
+            if button:IsA("Frame") then
+                button:Destroy()
+            end
+        end
+
+        local HasButtons = GetTableSize(Buttons) > 0
+        ErrorButtonsHolder.Visible = HasButtons
+        ErrorButtonsDivider.Visible = HasButtons
+
+        for Idx, ButtonInfo in Buttons do
+            local ButtonContainer = New("Frame", {
+                BackgroundTransparency = 1,
+                Size = UDim2.fromOffset(0, 26),
+                Parent = ErrorButtonsHolder,
+            })
+
+            local BtnColor = "MainColor"
+            local BtnOutline = "OutlineColor"
+            local Variant = ButtonInfo.Variant or "Primary"
+
+            if Variant == "Primary" then
+                BtnColor = "FontColor"
+                BtnOutline = "FontColor"
+            elseif Variant == "Secondary" then
+                BtnColor = "MainColor"
+                BtnOutline = "OutlineColor"
+            elseif Variant == "Destructive" then
+                BtnColor = "DestructiveColor"
+                BtnOutline = "DestructiveColor"
+            elseif Variant == "Ghost" then
+                BtnColor = "BackgroundColor"
+                BtnOutline = "BackgroundColor"
+            end
+
+            local TextBtn = New("TextButton", {
+                BackgroundColor3 = BtnColor,
+                BorderColor3 = BtnOutline,
+                Size = UDim2.fromOffset(0, 26),
+                Text = "",
+                AutoButtonColor = false,
+                Parent = ButtonContainer,
+            })
+            Library:AddOutline(TextBtn)
+            table.insert(
+                Library.Corners,
+                New("UICorner", {
+                    CornerRadius = UDim.new(0, Library.CornerRadius),
+                    Parent = TextBtn
+                })
+            )
+
+            New("UIPadding", {
+                PaddingLeft = UDim.new(0, 15),
+                PaddingRight = UDim.new(0, 15),
+                Parent = TextBtn,
+            })
+
+            local TextColor = Library.Scheme.FontColor
+            if Variant == "Primary" then
+                TextColor = Library.Scheme.BackgroundColor
+            elseif Variant == "Destructive" then
+                TextColor = Color3.new(1, 1, 1)
+            end
+
+            local BtnLabel = New("TextLabel", {
+                BackgroundTransparency = 1,
+                Size = UDim2.fromScale(1, 1),
+                Text = ButtonInfo.Title or Idx,
+                TextColor3 = TextColor,
+                TextSize = 14,
+                Parent = TextBtn,
+            })
+
+            local LabelX, _ = Library:GetTextBounds(BtnLabel.Text, Library.Scheme.Font, 14, 250)
+            ButtonContainer.Size = UDim2.fromOffset(LabelX + 30, 26)
+            TextBtn.Size = UDim2.fromOffset(LabelX + 30, 26)
+
+            local ActiveColor = typeof(BtnColor) == "Color3" and BtnColor or Library.Scheme[BtnColor]
+            local HoverColor = Variant == "Ghost" and Library.Scheme.MainColor or Library:GetBetterColor(ActiveColor, 10)
+
+            TextBtn.MouseEnter:Connect(function()
+                TweenService:Create(TextBtn, Library.TweenInfo, {
+                    BackgroundColor3 = HoverColor
+                }):Play()
+            end)
+            TextBtn.MouseLeave:Connect(function()
+                TweenService:Create(TextBtn, Library.TweenInfo, {
+                    BackgroundColor3 = ActiveColor
+                }):Play()
+            end)
+
+            TextBtn.MouseButton1Click:Connect(function()
+                if ButtonInfo.Callback then
+                    ButtonInfo.Callback(Loading)
+                end
+            end)
+        end
+
+        Loading:UpdateLayout()
+    end
+
+    function Loading:Destroy()
+        if RotationTween then
+            StopTween(RotationTween, true)
+            RotationTween = nil
+        end
+
+        ScreenGui:Destroy()
+        Loading.Destroyed = true
+        Library.ActiveLoading = nil
+
+        if Library.Toggle and Library.Toggled == false and Library.Unloaded ~= true then
+            Library:Toggle(true)
+        end
+    end
+
+    Loading.Continue = Loading.Destroy;
+
+    if Library.Toggle and Library.Toggled and Library.Unloaded ~= true then
+        Library:Toggle(false)
+    end
+
+    Loading:SetCurrentStep(Loading.CurrentStep)
+
+    Library.ActiveLoading = Loading
+    return Loading
+end
 
 local function OnPlayerChange()
     if Library.Unloaded then
@@ -16771,7 +18962,7 @@ do
 								end
 							end
 
-							if v25 and (arg.Name == "HumanoidRootPart" or arg.Name == "Torso") and tbl7.States["Anti Grab"] then
+							if v25 and (arg.Name == "HumanoidRootPart" or arg.Name == "Torso") and tbl7.States["안티 그랩"] then
 								v22 = cFrame2
 							end
 
@@ -24184,7 +26375,46 @@ end
 					task.spawn(tbl12.IsBarrierBroken)
 
 					tbl12.ExtraEscape = function()
-						return
+						local v22, v23, v24 = tbl12.Char()
+						if not v23 or not v24 or v24.Health == 0 or tbl7.States.Escaping or localPlayer.InPlot.Value then
+							return
+						end
+						tbl7.States.Escaping = true
+						local TractorGreen = tbl12.SpawnToy("TractorGreen", workspace.Waypoints.TudorHouse.CFrame)
+						if not TractorGreen then
+							tbl7.States.Escaping = false
+							return
+						end
+						local vehicleSeat = TractorGreen:WaitForChild("VehicleSeat", 1)
+						if not vehicleSeat then
+							tbl7.States.Escaping = false
+							return tbl12.DestroyToy(TractorGreen)
+						end
+						local now3 = tick()
+						local flag12 = false
+						v24.Sit = false
+						vehicleSeat:Sit(v24)
+
+						local connection = vehicleSeat.ChildAdded:Connect(function(child)
+							if child.Name == "SeatWeld" then
+								child.Enabled = false
+								flag12 = true
+								child:Destroy()
+							end
+						end)
+
+						while true do
+							fn20()
+							if not (flag12 or tick() - now3 > 0.7) then
+								continue
+							end
+							break
+						end
+
+						connection:Disconnect()
+						v24.Sit = false
+						tbl7.States.Escaping = false
+						return tbl12.DestroyToy(TractorGreen)
 					end
 
 					tbl12.DestroyTrain = function()
@@ -33072,7 +35302,9 @@ Escape Timer: %*]]
 		end
 		Greetings:AddLabel({ Text = ("%s, <b>%s</b> "):format(greeting, localPlayer.DisplayName), DoesWrap = true })
 		Greetings:AddDivider()
-		Greetings:AddLabel({ Text = "Welcome to <b><font color=\"#fffb00\">Resonance</font></b>", DoesWrap = true })
+		Greetings:AddLabel({ Text = "Welcome to <b><font color=\"#fffb00\">Resonance crack</font></b>", DoesWrap = true })
+		Greetings:AddLabel({ Text = "cracked by: InLoad and <font color=\"#baa4ff\">hush</font>", DoesWrap = true })
+		Greetings:AddLabel({ Text = "dont stop using cracks! ts crack is so cool", DoesWrap = true })
 	end
 
 		do
@@ -34233,7 +36465,7 @@ Escape Timer: %*]]
 		local Antis = tbl15.Invincibility:AddLeftGroupbox("Antis", "brick-wall-shield")
 
 		Antis:AddToggle("AntiGrab", {
-			Text = "Anti Grab",
+			Text = "안티그랩",
 			Default = false,
 			Tooltip = "The most default anti-grab",
 			Callback = function(antiGrab)
@@ -34243,7 +36475,7 @@ Escape Timer: %*]]
 		})
 
 		Antis:AddToggle("GucciAntiGrab", {
-			Text = "[GUCCI] Anti Grab",
+			Text = "[구찌] 안티 그랩",
 			Default = false,
 			Tooltip = "Can't be touched.",
 			Callback = function(arg)
@@ -34258,7 +36490,7 @@ Escape Timer: %*]]
 		})
 
 		Antis:AddToggle("AntiBlobman", {
-			Text = "Anti Blobman",
+			Text = "안티 블롭",
 			Default = false,
 			Tooltip = "People can't grab you using Blobman",
 			Callback = function(arg)
@@ -34267,7 +36499,7 @@ Escape Timer: %*]]
 		})
 
 		Antis:AddToggle("AntiInputLag", {
-			Text = "Anti Network Ownership",
+			Text = "안티 네트워크",
 			Default = false,
 			Tooltip = "Anti Blob-kill, etc.",
 			Callback = function(arg)
@@ -34282,7 +36514,7 @@ Escape Timer: %*]]
 		})
 
 		Antis:AddToggle("AntiExplosion", {
-			Text = "Anti Explosion",
+			Text = "안티 폭발",
 			Default = false,
 			Tooltip = "Makes you not able to be exploded",
 			Callback = function(antiExplosion)
@@ -34291,7 +36523,7 @@ Escape Timer: %*]]
 		})
 
 		Antis:AddToggle("AntiBurn", {
-			Text = "Anti Burn",
+			Text = "안티 불",
 			Default = false,
 			Tooltip = "Makes you not able to be burnt",
 			Callback = function(antiBurn)
@@ -34300,7 +36532,7 @@ Escape Timer: %*]]
 		})
 
 		Antis:AddToggle("AntiVoid", {
-			Text = "Anti Void",
+			Text = "안티 보이드",
 			Default = false,
 			Tooltip = "Teleports you up if you go far down into the void",
 			Callback = function(arg)
@@ -34309,7 +36541,7 @@ Escape Timer: %*]]
 		})
 
 		Antis:AddToggle("AntiKick", {
-			Text = "Anti Kick",
+			Text = "안티 킥",
 			Default = false,
 			Tooltip = "Default shuriken anti-kick",
 			Callback = function(arg)
@@ -34319,7 +36551,7 @@ Escape Timer: %*]]
 		})
 
 		Antis:AddToggle("AntiKick2", {
-			Text = "[Break PCLD] Anti Kick",
+			Text = "PCLD 삭제",
 			Default = false,
 			Tooltip = "Unable to get kicked at all",
 			Callback = function(arg)
@@ -34328,7 +36560,7 @@ Escape Timer: %*]]
 		})
 
 		Antis:AddToggle("AntiSticky", {
-			Text = "Anti Sticky",
+			Text = "안티 부착",
 			Default = false,
 			Tooltip = "Protects your character from sticky toys",
 			Callback = function(antiSticky)
@@ -34367,7 +36599,7 @@ Escape Timer: %*]]
 		})
 
 		Antis:AddToggle("AntiSnowball", {
-			Text = "Anti Snowball",
+			Text = "안티 눈덩이",
 			Default = false,
 			Tooltip = "Prevents you from getting snowballed",
 			Callback = function(arg)
@@ -34384,7 +36616,7 @@ Escape Timer: %*]]
 		})
 
 		Antis:AddToggle("AntiBanana", {
-			Text = "Anti Banana",
+			Text = "안티 바나나",
 			Default = false,
 			Tooltip = "Bananas won't touch you",
 			Callback = function(arg)
@@ -34393,7 +36625,7 @@ Escape Timer: %*]]
 		})
 
 		Antis:AddToggle("AntiPaint", {
-			Text = "Anti Paint",
+			Text = "안티 페인트",
 			Default = false,
 			Tooltip = "You won't get painted",
 			Callback = function(antiPaint)
@@ -34439,7 +36671,7 @@ Escape Timer: %*]]
 		})
 
 		Antis:AddToggle("AntiPoison", {
-			Text = "Anti Poison",
+			Text = "안티 독",
 			Default = false,
 			Tooltip = "Poison parts won't kill you",
 			Callback = function(arg)
@@ -34465,7 +36697,7 @@ Escape Timer: %*]]
 		})
 
 		Antis:AddToggle("AntiLag", {
-			Text = "Anti Lag",
+			Text = "안티 렉",
 			Default = false,
 			Tooltip = "Anti Line-Lag & Sticky-Lag",
 			Callback = function(arg)
@@ -34501,7 +36733,7 @@ Escape Timer: %*]]
 		}):AddKeyPicker("AntiLagK", { Text = "Anti Lag", Default = nil, Mode = "Toggle", NoUI = false, SyncToggleState = true })
 
 		Antis:AddToggle("AutoAntiLag", {
-			Text = "Auto Anti Lag",
+			Text = "오토 안티 랙",
 			Default = true,
 			Tooltip = "Enables anti-lag for you if too low fps",
 			Callback = function(autoAntiLag)
@@ -34510,7 +36742,7 @@ Escape Timer: %*]]
 		})
 
 		Antis:AddToggle("AntiInvis", {
-			Text = "Anti Invis",
+			Text = "안티 투명",
 			Default = false,
 			Tooltip = "Makes any invisible players visible",
 			Callback = function()
@@ -34542,7 +36774,7 @@ Escape Timer: %*]]
 		})
 
 		Antis:AddToggle("AutoReset", {
-			Text = "Auto Reset",
+			Text = "오토 리셋",
 			Default = true,
 			Tooltip = "Checks for kick frame and resets when needed",
 			Callback = function(autoReset)
@@ -34551,7 +36783,7 @@ Escape Timer: %*]]
 		})
 
 		Antis:AddToggle("LoopTP", {
-			Text = "Loop TP",
+			Text = "루프 티피",
 			Default = false,
 			Tooltip = "Teleports you infinitely so you're unable to be grabbed",
 			Callback = function(loopTP)
@@ -34727,7 +36959,7 @@ Escape Timer: %*]]
 		})
 
 		v20:AddToggle("CAToggle", {
-			Text = "Counter Attack",
+			Text = "오토 어태커",
 			Default = false,
 			Tooltip = "People who touch you will have the selected consequences",
 			Callback = function(counterAttack)
@@ -35902,7 +38134,6 @@ Escape Timer: %*]]
 
 	do
 		local Experimental = tbl15.Toys:AddRightGroupbox("Experimental", "flask-conical")
-		local CaveCart = tbl15.Toys:AddRightGroupbox("CaveCart", "shopping-cart")
 		Experimental:AddDivider("Anchored Parts")
 		local n36 = 1
 		local enabled = false
@@ -35925,1697 +38156,6 @@ Escape Timer: %*]]
 				end
 			end,
 		})
-
-		-- =====================================================================
-		-- CaveCart Driver (Toys Aura style)
-		-- Ownership is obtained through the same remote used by Toys Aura
-		-- (tbl12.Grab -> Grab.SetNetworkOwner -> PartOwner), then the cart is
-		-- moved with AlignPosition/AlignOrientation and the character is glued
-		-- to it every frame. No Anchored HRP, no Weld on the character.
-		-- =====================================================================
-		local cartDrive = {
-			Active = false,
-			Owning = false,
-			Model = nil,
-			Object = nil,
-			Root = nil,
-			Attachment = nil,
-			AlignPos = nil,
-			AlignOri = nil,
-			Welds = {},
-			CharHrp = nil,
-			CharPos = nil,
-			CharOri = nil,
-			CharAttachment = nil,
-			TargetAttachment = nil,
-			NextMoverScan = 0,
-			LastReal = nil,
-			SeatTarget = nil,
-			RayParams = nil,
-			Heading = CFrame.identity,
-			Position = nil,
-			Height = 3,
-			Speed = 91,
-			TurnSpeed = 170,
-			Accel = 218,
-			Drag = 48,
-			SeatHeight = 1.1,
-			SeatZ = 0,
-			SitMethod = "Default",
-			SeatWeld = nil,
-			SwitchSide = true,
-			SelfCollision = true,
-			Jump = false,
-			JumpHeight = 12,
-			NextJump = 0,
-			Grau = false,
-			GrauAngle = 35,
-			Massless = false,
-			AirRotate = false,
-			AirRotateSpeed = 50,
-			Mass = 0,
-			BaseMass = nil,
-			BaseVolume = nil,
-			Highlight = false,
-			HighlightColor = Color3.fromRGB(0, 170, 255),
-			NextGrab = 0,
-			NextScan = 0,
-		}
-
-		-- Hold keybind of the Grau toggle; assigned when the UI is built.
-		local cartGrauKey = nil
-		-- Hold keybind of the Jump toggle; assigned when the UI is built.
-		local cartJumpKey = nil
-		-- Hold keybind of the Air Rotate toggle; assigned when the UI is built.
-		local cartAirRotateKey = nil
-
-		local function cartGetObject()
-			local map2 = workspace:FindFirstChild("Map")
-			local folder = map2 and map2:FindFirstChild("AlwaysHereTweenedObjects")
-			local cart = folder and folder:FindFirstChild("CaveCart")
-			local object = cart and cart:FindFirstChild("Object")
-			return object, object and object:FindFirstChild("ObjectModel")
-		end
-
-		local function cartGetParts(model)
-			local parts = {}
-
-			if not model then
-				return parts
-			end
-
-			if model.QueryDescendants then
-				for _, part in ipairs(model:QueryDescendants("BasePart")) do
-					parts[#parts + 1] = part
-				end
-			else
-				for _, part in ipairs(model:GetDescendants()) do
-					if part:IsA("BasePart") then
-						parts[#parts + 1] = part
-					end
-				end
-			end
-
-			if model:IsA("BasePart") then
-				parts[#parts + 1] = model
-			end
-
-			return parts
-		end
-
-		local function cartDisableFollow(object)
-			if not object or not object.Parent then
-				return
-			end
-
-			local follow = object:FindFirstChild("FollowThisPart")
-			if not follow then
-				return
-			end
-
-			for _, child in ipairs(follow:GetChildren()) do
-				if (child:IsA("AlignPosition") or child:IsA("AlignOrientation") or child:IsA("AlignConstraint")) and child.Enabled then
-					child.Enabled = false
-				end
-			end
-		end
-
-		local function cartDisableSeats(model)
-			for _, part in ipairs(cartGetParts(model)) do
-				if part:IsA("Seat") or part:IsA("VehicleSeat") then
-					part.CanTouch = false
-
-					if part:IsA("VehicleSeat") then
-						part.Disabled = true
-					end
-				end
-			end
-		end
-
-		-- Client-side collision filter built on collision groups: the cart and
-		-- the rider are put in two groups that do not collide with each other,
-		-- while both keep colliding with the whole world. This is local only
-		-- (group registration/property writes from the client are not
-		-- replicated), so other players keep the real cart collisions.
-		-- Turning CanCollide off instead would make the cart sink into the
-		-- ground for this client, which is why it is not used.
-		local CART_COLLISION_GROUP = "ResonanceCartRide"
-		local RIDER_COLLISION_GROUP = "ResonanceCartRider"
-		local cartOriginalGroups = setmetatable({}, { __mode = "k" })
-		local cartCollisionFilterReady = nil
-
-		local function cartCollisionGroupExists(name)
-			local ok, groups = pcall(function()
-				return PhysicsService:GetRegisteredCollisionGroups()
-			end)
-
-			if ok and groups then
-				for _, group in ipairs(groups) do
-					if group.name == name then
-						return true
-					end
-				end
-			end
-
-			return false
-		end
-
-		local function cartEnsureCollisionGroup(name)
-			if cartCollisionGroupExists(name) then
-				return true
-			end
-
-			local ok = pcall(function()
-				PhysicsService:RegisterCollisionGroup(name)
-			end)
-
-			if ok then
-				return true
-			end
-
-			pcall(function()
-				PhysicsService:CreateCollisionGroup(name)
-			end)
-
-			return cartCollisionGroupExists(name)
-		end
-
-		local function cartSetPartGroup(part, group)
-			if not part:IsA("BasePart") then
-				return
-			end
-
-			if cartOriginalGroups[part] == nil then
-				cartOriginalGroups[part] = part.CollisionGroup
-			end
-
-			local ok = pcall(function()
-				part.CollisionGroup = group
-			end)
-
-			if not ok then
-				cartOriginalGroups[part] = nil
-			end
-		end
-
-		local function cartApplyCollisionFilter(model, character)
-			if cartCollisionFilterReady == nil then
-				cartCollisionFilterReady = false
-
-				if cartEnsureCollisionGroup(CART_COLLISION_GROUP) and cartEnsureCollisionGroup(RIDER_COLLISION_GROUP) then
-					cartCollisionFilterReady = pcall(function()
-						PhysicsService:CollisionGroupSetCollidable(CART_COLLISION_GROUP, RIDER_COLLISION_GROUP, false)
-					end)
-				end
-			end
-
-			if not cartCollisionFilterReady then
-				return false
-			end
-
-			for _, part in ipairs(cartGetParts(model)) do
-				cartSetPartGroup(part, CART_COLLISION_GROUP)
-			end
-
-			if character then
-				for _, part in ipairs(character:GetDescendants()) do
-					if part:IsA("BasePart") then
-						cartSetPartGroup(part, RIDER_COLLISION_GROUP)
-					end
-				end
-			end
-
-			return true
-		end
-
-		local function cartClearCollisionFilter()
-			for part, group in pairs(cartOriginalGroups) do
-				if part.Parent then
-					pcall(function()
-						part.CollisionGroup = group
-					end)
-				end
-			end
-
-			table.clear(cartOriginalGroups)
-		end
-
-		-- The game likes to keep its own movers inside the cart model; any one
-		-- of them left enabled drags the cart back to its path.
-		local function cartDisableMovers(model)
-			for _, part in ipairs(cartGetParts(model)) do
-				for _, child in ipairs(part:GetChildren()) do
-					local name = child.Name
-
-					if name ~= "CartDriveAlignPos" and name ~= "CartDriveAlignOri" and (child:IsA("AlignPosition") or child:IsA("AlignOrientation") or child:IsA("AlignConstraint") or child:IsA("BodyPosition") or child:IsA("BodyGyro") or child:IsA("BodyVelocity") or child:IsA("BodyAngularVelocity")) and child.Enabled then
-						child.Enabled = false
-					end
-				end
-			end
-		end
-
-		-- Seat transform in cart space: X/Z slide the seat around and Seat
-		-- Height lifts it above the cart top. Applied live, no re-glue needed.
-		local function cartSeatOffset(root)
-			local offset = CFrame.new(0, root.Size.Y / 2 + cartDrive.SeatHeight, cartDrive.SeatZ)
-
-			-- Switch Side: the character faces the old rear, so the seat keeps
-			-- its position but turns 180 degrees.
-			if cartDrive.SwitchSide then
-				offset = offset * CFrame.Angles(0, math.pi, 0)
-			end
-
-			return offset
-		end
-
-		-- Yaw-only version of a CFrame: keeps position and facing direction,
-		-- removes pitch and roll.
-		local function cartUprightCFrame(cframe)
-			local look = cframe.LookVector
-			local flat = Vector3.new(look.X, 0, look.Z)
-
-			if flat.Magnitude < 0.001 then
-				local right = cframe.RightVector
-				flat = Vector3.new(right.X, 0, right.Z)
-			end
-
-			if flat.Magnitude < 0.001 then
-				flat = Vector3.new(0, 0, -1)
-			end
-
-			return CFrame.lookAt(cframe.Position, cframe.Position + flat.Unit)
-		end
-
-		-- True while the Flip Cart animation is running; the drive loop skips
-		-- impulses during it so nothing fights the animation.
-		local cartFlipBusy = false
-
-		-- The automatic start below retries, so the ownership warning is only
-		-- printed once per session instead of once per attempt.
-		local cartOwnerWarned = false
-
-		-- Glue the character to the cart with constraints instead of a weld or
-		-- a per-frame CFrame write:
-		--
-		--   * a weld merges cart + character into one assembly, and then the
-		--     cart stops replicating (other players see it back on its path);
-		--   * an anchored HRP does not replicate either (other players see the
-		--     character frozen in the air where the toggle was pressed);
-		--   * writing HRP.CFrame while it is unanchored lets physics pull it
-		--     down between frames, which is the camera jitter.
-		--
-		-- Constraints are solved by the engine: the character stays a normal,
-		-- replicated character, and the camera reads a coherent position.
-		local function cartUnglueCharacter()
-			if cartDrive.CharPos then
-				cartDrive.CharPos:Destroy()
-				cartDrive.CharPos = nil
-			end
-
-			if cartDrive.CharOri then
-				cartDrive.CharOri:Destroy()
-				cartDrive.CharOri = nil
-			end
-
-			if cartDrive.CharAttachment then
-				if cartDrive.CharAttachment.Parent then
-					cartDrive.CharAttachment:Destroy()
-				end
-
-				cartDrive.CharAttachment = nil
-			end
-
-			if cartDrive.TargetAttachment then
-				if cartDrive.TargetAttachment.Parent then
-					cartDrive.TargetAttachment:Destroy()
-				end
-
-				cartDrive.TargetAttachment = nil
-			end
-
-			if cartDrive.SeatWeld then
-				if cartDrive.SeatWeld.Parent then
-					cartDrive.SeatWeld:Destroy()
-				end
-
-				cartDrive.SeatWeld = nil
-			end
-
-			cartDrive.CharHrp = nil
-		end
-
-		local function cartGlueCharacter(root, hrp)
-			if not (root and root.Parent and hrp and hrp.Parent) then
-				return
-			end
-
-			if cartDrive.SitMethod == "Welding" then
-				local seatWeld = cartDrive.SeatWeld
-
-				if seatWeld and seatWeld.Parent and seatWeld.Part0 == root and seatWeld.Part1 == hrp then
-					return
-				end
-			elseif cartDrive.CharPos and cartDrive.CharPos.Parent and cartDrive.CharHrp == hrp then
-				return
-			end
-
-			cartUnglueCharacter()
-
-			if cartDrive.SitMethod == "Welding" then
-				-- Rigid seat: the HRP is welded straight to the cart, so the
-				-- character is part of the cart assembly and nothing can lag
-				-- behind under acceleration.
-				local seatWeld = Instance.new("WeldConstraint")
-				seatWeld.Name = "CartDriveSeatWeld"
-				seatWeld.Part0 = root
-				seatWeld.Part1 = hrp
-				seatWeld.Parent = root
-
-				cartDrive.SeatWeld = seatWeld
-				cartDrive.CharHrp = hrp
-				return
-			end
-
-			local charAttachment = Instance.new("Attachment")
-			charAttachment.Name = "CartDriveCharAttachment"
-			charAttachment.Position = Vector3.zero
-			charAttachment.Parent = hrp
-
-			local targetAttachment = Instance.new("Attachment")
-			targetAttachment.Name = "CartDriveTargetAttachment"
-			targetAttachment.Position = Vector3.zero
-			targetAttachment.Parent = root
-
-			local seatCFrame = root.CFrame * cartSeatOffset(root)
-
-			local alignPos = Instance.new("AlignPosition")
-			alignPos.Name = "CartDriveCharAlignPos"
-			alignPos.Mode = Enum.PositionAlignmentMode.OneAttachment
-			alignPos.Attachment0 = charAttachment
-			alignPos.ApplyAtCenterOfMass = false
-			alignPos.RigidityEnabled = false
-			-- Keep the spring at a value the physics solver handles at 60 Hz.
-			-- Very high values (1000+) make the constraint oscillate, which
-			-- is what caused the camera to teleport back and forth.
-			alignPos.Responsiveness = 200
-			alignPos.MaxForce = math.huge
-			alignPos.MaxVelocity = math.huge
-			alignPos.Position = seatCFrame.Position
-			alignPos.Parent = hrp
-
-			local alignOri = Instance.new("AlignOrientation")
-			alignOri.Name = "CartDriveCharAlignOri"
-			alignOri.Mode = Enum.OrientationAlignmentMode.OneAttachment
-			alignOri.Attachment0 = charAttachment
-			alignOri.RigidityEnabled = false
-			alignOri.Responsiveness = 200
-			alignOri.MaxTorque = math.huge
-			alignOri.MaxAngularVelocity = math.huge
-			alignOri.CFrame = seatCFrame.Rotation
-			alignOri.Parent = hrp
-
-			cartDrive.CharHrp = hrp
-			cartDrive.CharPos = alignPos
-			cartDrive.CharOri = alignOri
-			cartDrive.CharAttachment = charAttachment
-			cartDrive.TargetAttachment = targetAttachment
-		end
-
-		local function cartPickRoot(model)
-			if model.PrimaryPart and model.PrimaryPart:IsA("BasePart") then
-				return model.PrimaryPart
-			end
-
-			local best, bestVolume = nil, -1
-
-			for _, part in ipairs(cartGetParts(model)) do
-				local size = part.Size
-				local volume = size.X * size.Y * size.Z
-
-				if volume > bestVolume then
-					best = part
-					bestVolume = volume
-				end
-			end
-
-			return best
-		end
-
-		local function cartWeldToRoot(model, root)
-			for _, weld in ipairs(cartDrive.Welds) do
-				if weld.Parent then
-					weld:Destroy()
-				end
-			end
-
-			table.clear(cartDrive.Welds)
-
-			local rootAssembly = root.AssemblyRootPart or root
-
-			for _, part in ipairs(cartGetParts(model)) do
-				if part.Parent and part ~= root and (part.Position - root.Position).Magnitude <= 40 then
-					part.Anchored = false
-
-					if (part.AssemblyRootPart or part) ~= rootAssembly then
-						local weld = Instance.new("WeldConstraint")
-						weld.Name = "CartDriveWeld"
-						weld.Part0 = root
-						weld.Part1 = part
-						weld.Parent = root
-						cartDrive.Welds[#cartDrive.Welds + 1] = weld
-					end
-				end
-			end
-		end
-
-		local cartGrabTimes = setmetatable({}, { __mode = "k" })
-
-		local function cartIsOwned(part)
-			if not (part and part.Parent) then
-				return false
-			end
-
-			local assemblyRoot = part.AssemblyRootPart or part
-			local owner = assemblyRoot:FindFirstChild("PartOwner")
-
-			if owner and owner.Value == localPlayer.Name then
-				return true
-			end
-
-			if assemblyRoot ~= part then
-				owner = part:FindFirstChild("PartOwner")
-
-				if owner and owner.Value == localPlayer.Name then
-					return true
-				end
-			end
-
-			local ok, netOwner = pcall(function()
-				return assemblyRoot:GetNetworkOwner()
-			end)
-
-			return ok and netOwner == localPlayer
-		end
-
-		local function cartGrabPart(part)
-			if not (part and part.Parent) then
-				return false
-			end
-
-			if cartIsOwned(part) then
-				return true
-			end
-
-			local grabPart = part.AssemblyRootPart or part
-
-			for _ = 1, 3 do
-				tbl12.Grab(grabPart)
-				RunService.Heartbeat:Wait()
-
-				if cartIsOwned(part) then
-					return true
-				end
-			end
-
-			return false
-		end
-
-		local function cartGroundY(position, params)
-			if not params then
-				return nil
-			end
-
-			local hit = workspace:Raycast(Vector3.new(position.X, position.Y + 12, position.Z), Vector3.new(0, -400, 0), params)
-			return hit and hit.Position.Y or nil
-		end
-
-		-- Extra mass. 0 keeps the stock cart; anything above it rescales the
-		-- density of every cart part so the whole model weighs that much
-		-- more. Client-side only, and it never touches friction/elasticity.
-		local cartMassOriginal = setmetatable({}, { __mode = "k" })
-
-		local function cartRestoreMass()
-			for part, props in pairs(cartMassOriginal) do
-				if part.Parent then
-					pcall(function()
-						-- false means the part had no custom properties.
-						part.CustomPhysicalProperties = props or nil
-					end)
-				end
-			end
-
-			table.clear(cartMassOriginal)
-		end
-
-		-- Massless toggle. When on, every cart part has Massless = true so it
-		-- weighs nothing and is easier to push / flip. Stores originals to
-		-- restore when turned off or when the cart stops.
-		local cartMasslessOriginal = setmetatable({}, { __mode = "k" })
-
-		local function cartRestoreMassless()
-			for part, wasMassless in pairs(cartMasslessOriginal) do
-				if part.Parent then
-					pcall(function()
-						part.Massless = wasMassless
-					end)
-				end
-			end
-
-			table.clear(cartMasslessOriginal)
-		end
-
-		local function cartApplyMassless()
-			if not cartDrive.Massless then
-				cartRestoreMassless()
-				return
-			end
-
-			local model = cartDrive.Model
-
-			if not (model and model.Parent) then
-				return
-			end
-
-			for _, part in ipairs(cartGetParts(model)) do
-				if cartMasslessOriginal[part] == nil then
-					cartMasslessOriginal[part] = part.Massless
-				end
-
-				pcall(function()
-					part.Massless = true
-				end)
-			end
-		end
-
-		local function cartApplyMass()
-			local model = cartDrive.Model
-
-			if not (model and model.Parent) then
-				return
-			end
-
-			if cartDrive.Mass <= 0 then
-				cartRestoreMass()
-				return
-			end
-
-			local parts = cartGetParts(model)
-
-			if not cartDrive.BaseMass then
-				local mass = 0
-				local volume = 0
-
-				for _, part in ipairs(parts) do
-					mass = mass + (part.Mass or 0)
-					volume = volume + part.Size.X * part.Size.Y * part.Size.Z
-				end
-
-				cartDrive.BaseMass = mass
-				cartDrive.BaseVolume = math.max(volume, 0.001)
-			end
-
-			local density = math.max((cartDrive.BaseMass + cartDrive.Mass) / cartDrive.BaseVolume, 0.01)
-
-			for _, part in ipairs(parts) do
-				local props = part.CustomPhysicalProperties or part.CurrentPhysicalProperties
-
-				if cartMassOriginal[part] == nil then
-					-- false keeps the key in the table so the restore pass
-					-- still clears the custom properties afterwards.
-					cartMassOriginal[part] = part.CustomPhysicalProperties or false
-				end
-
-				pcall(function()
-					if props then
-						part.CustomPhysicalProperties = PhysicalProperties.new(density, props.Friction, props.Elasticity, props.FrictionWeight, props.ElasticityWeight)
-					else
-						part.CustomPhysicalProperties = PhysicalProperties.new(density, 0.3, 0.5)
-					end
-				end)
-			end
-		end
-
-		-- Optional cart highlight. The instance is created on the client, so
-		-- it is visible only to this player.
-		local function cartApplyHighlight()
-			local _, model = cartGetObject()
-
-			if not model then
-				return
-			end
-
-			local highlight = model:FindFirstChild("CartHighlight")
-
-			if not cartDrive.Highlight then
-				if highlight then
-					highlight:Destroy()
-				end
-
-				return
-			end
-
-			if not highlight then
-				highlight = Instance.new("Highlight")
-				highlight.Name = "CartHighlight"
-				highlight.DepthMode = Enum.HighlightDepthMode.Occluded
-				highlight.FillTransparency = 0.55
-				highlight.OutlineTransparency = 0
-				highlight.Parent = model
-			end
-
-			highlight.Adornee = model
-			highlight.FillColor = cartDrive.HighlightColor
-			highlight.OutlineColor = cartDrive.HighlightColor
-		end
-
-		local function cartStop()
-			cartDrive.Active = false
-			cartDrive.Owning = false
-			tbl12.SetRuntimeConnection("CartDriveStep", nil, false)
-			tbl12.SetRuntimeConnection("CartDriveOwn", nil, false)
-
-			if cartDrive.AlignPos then
-				cartDrive.AlignPos:Destroy()
-				cartDrive.AlignPos = nil
-			end
-
-			if cartDrive.AlignOri then
-				cartDrive.AlignOri:Destroy()
-				cartDrive.AlignOri = nil
-			end
-
-			if cartDrive.Attachment then
-				cartDrive.Attachment:Destroy()
-				cartDrive.Attachment = nil
-			end
-
-			for _, weld in ipairs(cartDrive.Welds) do
-				if weld.Parent then
-					weld:Destroy()
-				end
-			end
-
-			table.clear(cartDrive.Welds)
-
-			local _, _, humanoid = tbl12.Char()
-
-			if humanoid then
-				humanoid.Sit = false
-				humanoid.PlatformStand = false
-
-				-- The cart owns Space while driving, so the humanoid jump is
-				-- turned off on start. Give it back when leaving the cart.
-				pcall(function()
-					humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping, true)
-				end)
-			end
-
-			cartUnglueCharacter()
-			cartClearCollisionFilter()
-			cartRestoreMass()
-			cartRestoreMassless()
-
-			cartDrive.NextMoverScan = 0
-			cartDrive.SeatTarget = nil
-			cartDrive.Model = nil
-			cartDrive.Object = nil
-			cartDrive.Root = nil
-			cartDrive.Position = nil
-			cartDrive.RayParams = nil
-		end
-
-		local function cartStart()
-			cartStop()
-
-			local object, model = cartGetObject()
-
-			if not (object and model) then
-				warn("[EnableCart] CaveCart nao encontrado. Use o Break primeiro.")
-				return
-			end
-
-			local character, hrp, humanoid = tbl12.Char()
-
-			if not (character and hrp and humanoid and humanoid.Health > 0) then
-				warn("[EnableCart] Personagem invalido.")
-				return
-			end
-
-			cartDisableFollow(object)
-			cartDisableSeats(model)
-			cartDisableMovers(model)
-
-			if cartDrive.SelfCollision then
-				if not cartApplyCollisionFilter(model, character) then
-					warn("[EnableCart] Nao foi possivel criar os grupos de colisao no cliente; o CaveCart ainda vai colidir com voce.")
-				end
-			end
-
-			local root = cartPickRoot(model)
-
-			if not root then
-				warn("[EnableCart] Nenhuma parte encontrada no CaveCart.")
-				return
-			end
-
-			-- Where the cart really is before the ownership grab. Taking the
-			-- ownership makes the game warp these always-here objects back to
-			-- their path, so this is used to undo that warp right after.
-			local startCFrame = root.CFrame
-
-			cartDrive.Model = model
-			cartDrive.Object = object
-			cartDrive.Root = root
-
-			for _, part in ipairs(cartGetParts(model)) do
-				if part.Anchored then
-					part.Anchored = false
-				end
-			end
-
-			cartWeldToRoot(model, root)
-			cartDisableMovers(model)
-
-			-- Sit the humanoid and glue the unanchored HRP to the cart. The cart
-			-- is never attached to the character, so it keeps replicating as its
-			-- own assembly.
-			humanoid.Sit = true
-			humanoid.Jump = false
-			pcall(function()
-				humanoid:SetStateEnabled(Enum.HumanoidStateType.Jumping, false)
-			end)
-			hrp.Anchored = false
-			hrp.CFrame = root.CFrame * cartSeatOffset(root)
-			cartGlueCharacter(root, hrp)
-
-			-- Take the cart away from the server (same ownership the Toys Aura
-			-- system uses). Without this the align is ignored.
-			cartGrabPart(root)
-			cartDisableMovers(model)
-
-			if not cartIsOwned(root) then
-				local netOwner = nil
-
-				pcall(function()
-					netOwner = root:GetNetworkOwner()
-				end)
-
-				if not cartOwnerWarned then
-					cartOwnerWarned = true
-					warn("[EnableCart] Network ownership negado para o CaveCart (dono: " .. (netOwner and netOwner.Name or "servidor") .. "). Outros jogadores nao vao ver o carrinho se mover.")
-				end
-			end
-
-			-- Undo the path warp caused by the ownership change.
-			if (root.Position - startCFrame.Position).Magnitude > 3 then
-				root.CFrame = startCFrame
-			end
-
-			-- Re-measure the stock mass for this cart and apply the slider.
-			cartDrive.BaseMass = nil
-			cartDrive.BaseVolume = nil
-			cartApplyMass()
-			cartApplyMassless()
-
-			-- Pure physics movement: no AlignPosition, no ground snapping and no
-			-- position target. The cart accelerates, coasts, collides with the
-			-- world normally and can be knocked around.
-			local uprightFrame = root.CFrame
-			local uprightLook = uprightFrame.LookVector
-			local flatUpright = Vector3.new(uprightLook.X, 0, uprightLook.Z)
-
-			if flatUpright.Magnitude > 0.001 then
-				-- One-time upright: the path can leave the cart slightly tilted.
-				root.CFrame = CFrame.lookAt(uprightFrame.Position, uprightFrame.Position + flatUpright.Unit)
-			end
-
-			local assemblyRoot = root.AssemblyRootPart or root
-			assemblyRoot.AssemblyLinearVelocity = Vector3.zero
-			assemblyRoot.AssemblyAngularVelocity = Vector3.zero
-
-			cartDrive.Active = true
-			cartDrive.NextGrab = 0
-			cartDrive.NextScan = 0
-			cartDrive.NextMoverScan = 0
-
-			-- Initial ownership pass: grab every part once, in the background,
-			-- so the whole assembly stops being simulated by the server.
-			task.spawn(function()
-				for _, part in ipairs(cartGetParts(model)) do
-					if not cartDrive.Active or cartDrive.Root ~= root then
-						return
-					end
-
-					if part.Parent and not cartIsOwned(part) then
-						cartGrabTimes[part] = os.clock()
-						cartGrabPart(part)
-					end
-				end
-			end)
-
-			tbl12.SetRuntimeConnection("CartDriveStep", RunService.RenderStepped, true, function(dt)
-				local target = cartDrive.Root
-
-				if not cartDrive.Active or not target or not target.Parent then
-					cartStop()
-					return
-				end
-
-				local character2, hrp2, humanoid2 = tbl12.Char()
-
-				if not (character2 and hrp2 and humanoid2 and humanoid2.Health > 0) then
-					cartStop()
-					return
-				end
-
-				if not humanoid2.Sit then
-					humanoid2.Sit = true
-				end
-
-				-- Space is the cart's jump. If the humanoid jump stays active
-				-- the rider pops out of the seat and hits the cart mid-air.
-				if humanoid2.Jump then
-					humanoid2.Jump = false
-				end
-
-				local seated
-
-				if cartDrive.SitMethod == "Welding" then
-					local seatWeld = cartDrive.SeatWeld
-					seated = seatWeld and seatWeld.Parent and seatWeld.Part0 == target and seatWeld.Part1 == hrp2
-				else
-					local charPos = cartDrive.CharPos
-					seated = charPos and charPos.Parent and cartDrive.CharOri and cartDrive.CharOri.Parent and cartDrive.CharHrp == hrp2
-				end
-
-				if not seated then
-					cartGlueCharacter(target, hrp2)
-				end
-
-				cartDisableFollow(cartDrive.Object)
-
-				local nowMover = os.clock()
-
-				if cartDrive.SelfCollision then
-					-- The game keeps rewriting collision groups on the character,
-					-- so the rider side is refreshed every frame. Without this the
-					-- cart can start colliding again mid-jump.
-					for _, part in ipairs(character2:GetDescendants()) do
-						if part:IsA("BasePart") and part.CollisionGroup ~= RIDER_COLLISION_GROUP then
-							cartSetPartGroup(part, RIDER_COLLISION_GROUP)
-						end
-					end
-				end
-
-				if nowMover >= cartDrive.NextMoverScan then
-					cartDrive.NextMoverScan = nowMover + 0.5
-					cartDisableMovers(cartDrive.Model)
-
-					if cartDrive.SelfCollision then
-						cartApplyCollisionFilter(cartDrive.Model, character2)
-					end
-				end
-
-				local delta = math.clamp(dt or 1 / 60, 0, 0.1)
-				local forward = 0
-				local turn = 0
-
-				if UserInputService:IsKeyDown(Enum.KeyCode.W) or UserInputService:IsKeyDown(Enum.KeyCode.Up) then
-					forward = forward + 1
-				end
-
-				if UserInputService:IsKeyDown(Enum.KeyCode.S) or UserInputService:IsKeyDown(Enum.KeyCode.Down) then
-					forward = forward - 1
-				end
-
-				if UserInputService:IsKeyDown(Enum.KeyCode.A) or UserInputService:IsKeyDown(Enum.KeyCode.Left) then
-					turn = turn + 1
-				end
-
-				if UserInputService:IsKeyDown(Enum.KeyCode.D) or UserInputService:IsKeyDown(Enum.KeyCode.Right) then
-					turn = turn - 1
-				end
-
-				if not cartFlipBusy then
-					local assemblyRoot = target.AssemblyRootPart or target
-
-					if assemblyRoot.Anchored then
-						assemblyRoot.Anchored = false
-					end
-
-					local velocity = assemblyRoot.AssemblyLinearVelocity
-
-					-- Flat heading straight from the simulation, so collisions and
-					-- slopes never break the drive direction.
-					local look = target.CFrame.LookVector
-					local flatLook = Vector3.new(look.X, 0, look.Z)
-
-					if flatLook.Magnitude < 0.001 then
-						flatLook = Vector3.new(0, 0, -1)
-					end
-
-					flatLook = flatLook.Unit
-
-					-- Switch Side: the cart drives the other way, so the throttle
-					-- pushes toward the end that used to be the rear.
-					local driveLook = flatLook
-
-					if cartDrive.SwitchSide then
-						driveLook = -flatLook
-					end
-
-					-- Ground probe shared by the jump and the air control. Casting
-					-- from 2 studs above avoids missing when the cart is resting
-					-- slightly inside the floor (that was why it never jumped
-					-- while standing still).
-					local groundParams = RaycastParams.new()
-					groundParams.FilterType = Enum.RaycastFilterType.Exclude
-					groundParams.FilterDescendantsInstances = { cartDrive.Model, character2 }
-
-					local groundHit = workspace:Raycast(target.Position + Vector3.new(0, 2, 0), Vector3.new(0, -24, 0), groundParams)
-					local groundGap = groundHit and (groundHit.Distance - 2) or nil
-					local groundReach = math.max(4, target.Size.Y * 0.5 + 4)
-					local grounded = groundGap ~= nil and groundGap <= groundReach
-
-					local angular = assemblyRoot.AssemblyAngularVelocity
-					local yawRate = math.rad(cartDrive.TurnSpeed) * turn
-					local grauHeld = cartDrive.Grau and cartGrauKey and cartGrauKey.GetState and cartGrauKey:GetState()
-
-					if not grounded then
-						-- Airborne controls.
-						local airRotateHeld = cartDrive.AirRotate and cartAirRotateKey and cartAirRotateKey.GetState and cartAirRotateKey:GetState()
-
-						if airRotateHeld then
-							-- Free air rotate: move position and rotate the cart with
-							-- the keyboard, even without Grau active.
-							local look = assemblyRoot.CFrame.LookVector
-							local right = assemblyRoot.CFrame.RightVector
-							local up = assemblyRoot.CFrame.UpVector
-							local flatLook = Vector3.new(look.X, 0, look.Z)
-							local flatRight = Vector3.new(right.X, 0, right.Z)
-
-							if flatLook.Magnitude < 0.001 then
-								flatLook = Vector3.new(0, 0, -1)
-							else
-								flatLook = flatLook.Unit
-							end
-
-							if flatRight.Magnitude < 0.001 then
-								flatRight = Vector3.new(1, 0, 0)
-							else
-								flatRight = flatRight.Unit
-							end
-
-							-- Position: W/S forward/back, A/D strafe left/right.
-							local moveDir = Vector3.zero
-
-							if UserInputService:IsKeyDown(Enum.KeyCode.W) or UserInputService:IsKeyDown(Enum.KeyCode.Up) then
-								moveDir = moveDir + flatLook
-							end
-							if UserInputService:IsKeyDown(Enum.KeyCode.S) or UserInputService:IsKeyDown(Enum.KeyCode.Down) then
-								moveDir = moveDir - flatLook
-							end
-							if UserInputService:IsKeyDown(Enum.KeyCode.A) or UserInputService:IsKeyDown(Enum.KeyCode.Left) then
-								moveDir = moveDir - flatRight
-							end
-							if UserInputService:IsKeyDown(Enum.KeyCode.D) or UserInputService:IsKeyDown(Enum.KeyCode.Right) then
-								moveDir = moveDir + flatRight
-							end
-
-							if moveDir.Magnitude > 0 then
-								moveDir = moveDir.Unit
-								local speed = cartDrive.AirRotateSpeed
-								local currentVel = Vector3.new(assemblyRoot.AssemblyLinearVelocity.X, 0, assemblyRoot.AssemblyLinearVelocity.Z)
-								local targetVel = moveDir * speed
-								local velDelta = targetVel - currentVel
-								local limit = cartDrive.Accel * delta
-
-								if velDelta.Magnitude > limit then
-									velDelta = velDelta.Unit * limit
-								end
-
-								if velDelta.Magnitude > 0.0001 then
-									assemblyRoot:ApplyImpulse(Vector3.new(velDelta.X, 0, velDelta.Z) * assemblyRoot.AssemblyMass)
-								end
-							end
-
-							-- Rotation: Q/E roll, W/S pitch, A/D yaw.
-							local rotateSpeed = math.rad(cartDrive.AirRotateSpeed)
-							local angular = Vector3.zero
-
-							if UserInputService:IsKeyDown(Enum.KeyCode.Q) then
-								angular = angular + look * rotateSpeed
-							end
-							if UserInputService:IsKeyDown(Enum.KeyCode.E) then
-								angular = angular - look * rotateSpeed
-							end
-							if UserInputService:IsKeyDown(Enum.KeyCode.W) or UserInputService:IsKeyDown(Enum.KeyCode.Up) then
-								angular = angular + right * rotateSpeed
-							end
-							if UserInputService:IsKeyDown(Enum.KeyCode.S) or UserInputService:IsKeyDown(Enum.KeyCode.Down) then
-								angular = angular - right * rotateSpeed
-							end
-							if UserInputService:IsKeyDown(Enum.KeyCode.A) or UserInputService:IsKeyDown(Enum.KeyCode.Left) then
-								angular = angular + up * rotateSpeed
-							end
-							if UserInputService:IsKeyDown(Enum.KeyCode.D) or UserInputService:IsKeyDown(Enum.KeyCode.Right) then
-								angular = angular - up * rotateSpeed
-							end
-
-							assemblyRoot.AssemblyAngularVelocity = angular
-						elseif grauHeld then
-							-- With Grau held the wheelie spring is replaced by direct
-							-- tilt control: W pitches the nose down, S pitches it up,
-							-- A/D yaw.
-							local airRight = flatLook:Cross(Vector3.yAxis)
-							local pitchInput = 0
-
-							if UserInputService:IsKeyDown(Enum.KeyCode.W) or UserInputService:IsKeyDown(Enum.KeyCode.Up) then
-								pitchInput = pitchInput - 1
-							end
-
-							if UserInputService:IsKeyDown(Enum.KeyCode.S) or UserInputService:IsKeyDown(Enum.KeyCode.Down) then
-								pitchInput = pitchInput + 1
-							end
-
-							local airYaw = yawRate
-							local pitchSign = cartDrive.SwitchSide and -1 or 1
-							local airPitch = math.rad(cartDrive.TurnSpeed) * 0.75 * pitchSign * pitchInput
-							assemblyRoot.AssemblyAngularVelocity = Vector3.new(0, airYaw, 0) + airRight * airPitch
-						else
-							-- Straight jump: pitch and roll are frozen, steering stays.
-							assemblyRoot.AssemblyAngularVelocity = Vector3.new(0, yawRate, 0)
-						end
-					else
-						if grauHeld then
-							-- Wheelie: spring the pitch toward the chosen angle so the
-							-- front stays up and the cart balances on the rear wheels.
-							local grauLook = target.CFrame.LookVector
-							local pitch = math.asin(math.clamp(grauLook.Y, -1, 1))
-							-- With the side switched the character faces the old rear,
-							-- so the wheelie lifts that end instead of the front.
-							local grauTarget = cartDrive.GrauAngle
-
-							if cartDrive.SwitchSide then
-								grauTarget = -grauTarget
-							end
-
-							local pitchError = math.rad(grauTarget) - pitch
-							local pitchRate = math.clamp(pitchError * 8, -3, 3)
-							local grauFlat = Vector3.new(grauLook.X, 0, grauLook.Z)
-
-							if grauFlat.Magnitude < 0.001 then
-								grauFlat = Vector3.new(0, 0, -1)
-							else
-								grauFlat = grauFlat.Unit
-							end
-
-							local grauRight = grauFlat:Cross(Vector3.yAxis)
-							assemblyRoot.AssemblyAngularVelocity = Vector3.new(0, yawRate, 0) + grauRight * pitchRate
-						else
-							assemblyRoot.AssemblyAngularVelocity = Vector3.new(angular.X, yawRate, angular.Z)
-						end
-					end
-
-					-- Thrust only works with the wheels on the ground, so a jump
-					-- keeps the speed it took off with and never accelerates mid-air.
-					if grounded then
-						-- Horizontal drive through impulses: accelerates toward the
-						-- slider speed, coasts down with the drag setting when the key
-						-- is released, and still gets stopped by walls because contacts
-						-- are resolved by the engine.
-						local flatVelocity = Vector3.new(velocity.X, 0, velocity.Z)
-						local deltaVelocity
-
-						if forward ~= 0 then
-							local targetSpeed = forward * cartDrive.Speed
-
-							if forward < 0 then
-								targetSpeed = targetSpeed * 0.6
-							end
-
-							deltaVelocity = driveLook * targetSpeed - flatVelocity
-
-							local limit = cartDrive.Accel * delta
-
-							if deltaVelocity.Magnitude > limit then
-								deltaVelocity = deltaVelocity.Unit * limit
-							end
-						else
-							local speed = flatVelocity.Magnitude
-							local drop = cartDrive.Drag * delta
-
-							if speed <= drop then
-								deltaVelocity = -flatVelocity
-							else
-								deltaVelocity = -flatVelocity.Unit * drop
-							end
-						end
-
-						if deltaVelocity.Magnitude > 0.0001 then
-							local mass = assemblyRoot.AssemblyMass
-
-							assemblyRoot:ApplyImpulse(Vector3.new(deltaVelocity.X, 0, deltaVelocity.Z) * mass)
-						end
-					end
-
-					-- Jump: sets the vertical speed directly (an impulse can be
-					-- swallowed by whatever the cart is resting on), sized to reach
-					-- the slider height. Only from the ground.
-					if cartDrive.Jump and grounded and cartJumpKey and cartJumpKey.GetState and cartJumpKey:GetState() then
-						local jumpNow = os.clock()
-
-						if jumpNow >= cartDrive.NextJump then
-							cartDrive.NextJump = jumpNow + 0.6
-
-							local jumpSpeed = math.sqrt(2 * workspace.Gravity * math.max(cartDrive.JumpHeight, 0))
-							assemblyRoot.AssemblyLinearVelocity = Vector3.new(velocity.X, jumpSpeed, velocity.Z)
-						end
-					end
-				end
-
-				-- Constraint glue: aim the character target at the real cart part.
-				-- The cart is not attached to the character at all.
-				if cartDrive.CharPos and cartDrive.CharPos.Parent and cartDrive.CharOri and cartDrive.CharOri.Parent then
-					-- The align always trails by roughly velocity/responsiveness
-					-- while moving. Aiming that much ahead cancels the drift
-					-- without making the spring stiff (a stiff spring oscillates
-					-- and makes the camera teleport).
-					local cartVelocity = target.AssemblyLinearVelocity
-					local feedForward = cartVelocity / 200
-
-					if feedForward.Magnitude > 3 then
-						feedForward = feedForward.Unit * 3
-					end
-
-					local seatCFrame = target.CFrame * cartSeatOffset(target) + feedForward
-					local lastSeat = cartDrive.SeatTarget
-					local seatStep = math.max(30, cartDrive.Speed * delta * 3)
-
-					if lastSeat and (seatCFrame.Position - lastSeat.Position).Magnitude > seatStep then
-						-- The cart was warped under the character. Hold the
-						-- character in place instead of dragging the camera along.
-						seatCFrame = CFrame.new(lastSeat.Position) * seatCFrame.Rotation
-					end
-
-					cartDrive.SeatTarget = seatCFrame
-					cartDrive.CharPos.Position = seatCFrame.Position
-					cartDrive.CharOri.CFrame = seatCFrame.Rotation
-
-					-- Hard fallback: only when the constraint really lost the
-					-- character, never every frame.
-					if (hrp2.Position - seatCFrame.Position).Magnitude > math.max(6, cartDrive.Speed * delta * 4) then
-						hrp2.CFrame = seatCFrame
-					end
-				end
-			end)
-
-			tbl12.SetRuntimeConnection("CartDriveOwn", RunService.Heartbeat, true, function()
-				local target = cartDrive.Root
-				local model = cartDrive.Model
-
-				if not cartDrive.Active or cartDrive.Owning or not target or not target.Parent or not model then
-					return
-				end
-
-				local now = os.clock()
-
-				if now < cartDrive.NextScan then
-					return
-				end
-
-				cartDrive.NextScan = now + 0.1
-
-				local nextPart = nil
-
-				for _, part in ipairs(cartGetParts(model)) do
-					if part.Parent then
-						if part.Anchored then
-							part.Anchored = false
-						end
-
-						if not cartIsOwned(part) and now - (cartGrabTimes[part] or 0) >= 0.5 then
-							nextPart = part
-							break
-						end
-					end
-				end
-
-				if not nextPart or now < cartDrive.NextGrab then
-					return
-				end
-
-				cartDrive.Owning = true
-				cartDrive.NextGrab = now + 0.1
-				cartGrabTimes[nextPart] = now
-
-				task.spawn(function()
-					cartGrabPart(nextPart)
-					cartDrive.Owning = false
-				end)
-			end)
-		end
-
-		local function cartFlip()
-			local root = cartDrive.Root
-
-			if not (root and root.Parent) then
-				local _, model = cartGetObject()
-
-				if not model then
-					warn("[FlipCart] CaveCart nao encontrado. Use o Break primeiro.")
-					return
-				end
-
-				root = cartPickRoot(model)
-			end
-
-			if not (root and root.Parent) or cartFlipBusy then
-				return
-			end
-
-			local assemblyRoot = root.AssemblyRootPart or root
-			local startFrame = root.CFrame
-			local endFrame = cartUprightCFrame(startFrame)
-			local duration = 0.8
-			local startTime = os.clock()
-
-			cartFlipBusy = true
-
-			while root.Parent do
-				local alpha = math.clamp((os.clock() - startTime) / duration, 0, 1)
-				local eased = 1 - (1 - alpha) ^ 3
-
-				root.CFrame = startFrame:Lerp(endFrame, eased)
-				assemblyRoot.AssemblyLinearVelocity = Vector3.zero
-				assemblyRoot.AssemblyAngularVelocity = Vector3.zero
-
-				if alpha >= 1 then
-					break
-				end
-
-				RunService.RenderStepped:Wait()
-			end
-
-			if root.Parent then
-				root.CFrame = endFrame
-				assemblyRoot.AssemblyLinearVelocity = Vector3.zero
-				assemblyRoot.AssemblyAngularVelocity = Vector3.zero
-			end
-
-			cartFlipBusy = false
-		end
-
-		-- An automatically started cart must not be captured while the game
-		-- still has it on its path, otherwise the driver would grab it at
-		-- spawn and drag the character across the map. Break disables the
-		-- FollowThisPart align, so that is the signal that the cart is free;
-		-- the distance check makes sure the player is actually near it.
-		local function cartAutoStartReady(model, hrp)
-			local object = model.Parent
-			local follow = object and object:FindFirstChild("FollowThisPart")
-
-			if follow then
-				for _, child in ipairs(follow:GetChildren()) do
-					if (child:IsA("AlignPosition") or child:IsA("AlignOrientation") or child:IsA("AlignConstraint")) and child.Enabled then
-						return false
-					end
-				end
-			end
-
-			local root = cartPickRoot(model)
-
-			if not root then
-				return false
-			end
-
-			return (root.Position - hrp.Position).Magnitude <= 100
-		end
-
-		-- Same code path as the Break button with "CaveCart" selected.
-		local function cartBreakNow()
-			local value = "CaveCart"
-			local v21 = tbl7.BreakParts[value]
-
-			if not v21 then
-				warn("Invalid selection:", value)
-				return
-			end
-
-			local v22 = v21()
-
-			if not v22 then
-				warn("Part not found for:", value)
-				return
-			end
-
-			for _, child in pairs(v22:GetChildren()) do
-				if child:IsA("BasePart") then
-					tbl12.BlackHole(child.AssemblyRootPart)
-					break
-				end
-			end
-
-			if v22.Parent:FindFirstChild("FollowThisPart") then
-				v22.Parent:FindFirstChild("FollowThisPart").AlignPosition.Enabled = false
-				v22.Parent:FindFirstChild("FollowThisPart").AlignOrientation.Enabled = false
-			end
-		end
-
-		-- Same layout as Visual -> Game Tweaks: the groupbox holds a tabbox
-		-- and every configuration lives behind its own icon.
-		local cartTabs = CaveCart:AddTabbox({ Side = 1, PopOut = false })
-
-		local cartSetupTab = cartTabs:AddTab(nil, "wrench")
-		local cartDriveTab = cartTabs:AddTab(nil, "gauge")
-		local cartSeatTab = cartTabs:AddTab(nil, "armchair")
-		local cartStuntTab = cartTabs:AddTab(nil, "bike")
-		local cartVisualTab = cartTabs:AddTab(nil, "palette")
-
-		cartSetupTab:AddButton({
-			Text = "Break Cart",
-			Func = cartBreakNow,
-		})
-
-		local CartDriveToggle = cartSetupTab:AddToggle("EnableCart", {
-			Text = "Enable Cart",
-			Default = true,
-			Callback = function(state)
-				if state then
-					cartStart()
-				else
-					cartStop()
-				end
-			end,
-		})
-
-		local CartSitMethod = cartSetupTab:AddDropdown("CartSitMethod", {
-			Text = "Sit Method",
-			Values = { "Default", "Welding" },
-			Default = 1,
-			Multi = false,
-			Callback = function(value)
-				cartDrive.SitMethod = value
-
-				local root = cartDrive.Root
-				local hrp2 = cartDrive.CharHrp
-
-				if root and root.Parent and hrp2 and hrp2.Parent then
-					if value == "Welding" then
-						hrp2.CFrame = root.CFrame * cartSeatOffset(root)
-					end
-
-					cartUnglueCharacter()
-					cartGlueCharacter(root, hrp2)
-				end
-			end,
-		})
-
-		cartSetupTab:AddButton({
-			Text = "Flip Cart",
-			Func = cartFlip,
-		})
-
-		-- Enable Cart ships ON, but AddToggle does not run its callback when
-		-- the element is created. Wait until the cart has been broken and is
-		-- close to the player, then start the driver automatically.
-		task.spawn(function()
-			local nextTry = 0
-
-			while CartDriveToggle and CartDriveToggle.Value do
-				local now = os.clock()
-
-				if not cartDrive.Active and now >= nextTry then
-					nextTry = now + 1
-
-					local character, hrp, humanoid = tbl12.Char()
-					local _, model = cartGetObject()
-
-					if character and hrp and humanoid and humanoid.Health > 0 and model and cartAutoStartReady(model, hrp) then
-						cartStart()
-					end
-				end
-
-				task.wait(0.25)
-			end
-		end)
-
-		local cartDeps = cartDriveTab:AddDependencyBox()
-		cartDeps:SetupDependencies({ { CartDriveToggle, true } })
-
-		cartDeps:AddSlider("CartSpeed", {
-			Text = "Cart Speed",
-			Default = cartDrive.Speed,
-			Min = 10,
-			Max = 400,
-			Rounding = 0,
-			Compact = true,
-			Callback = function(value)
-				cartDrive.Speed = value
-			end,
-		})
-
-		cartDeps:AddSlider("CartTurnSpeed", {
-			Text = "Cart Turn Speed",
-			Default = cartDrive.TurnSpeed,
-			Min = 10,
-			Max = 540,
-			Rounding = 0,
-			Compact = true,
-			Callback = function(value)
-				cartDrive.TurnSpeed = value
-			end,
-		})
-
-		cartDeps:AddSlider("CartAccel", {
-			Text = "Cart Acceleration",
-			Default = cartDrive.Accel,
-			Min = 10,
-			Max = 2000,
-			Rounding = 0,
-			Compact = true,
-			Callback = function(value)
-				cartDrive.Accel = value
-			end,
-		})
-
-		cartDeps:AddSlider("CartDrag", {
-			Text = "Cart Drag (coast)",
-			Default = cartDrive.Drag,
-			Min = 0,
-			Max = 500,
-			Rounding = 0,
-			Compact = true,
-			Callback = function(value)
-				cartDrive.Drag = value
-			end,
-		})
-
-		local CartSwitchSideToggle = cartSeatTab:AddToggle("CartSwitchSide", {
-			Text = "Switch Side",
-			Default = cartDrive.SwitchSide,
-			Callback = function(state)
-				cartDrive.SwitchSide = state
-
-				-- The Default constraints follow the new seat frame on their own.
-				-- Welding keeps a fixed relative rotation, so re-make it.
-				local root = cartDrive.Root
-				local hrp2 = cartDrive.CharHrp
-
-				if cartDrive.SitMethod == "Welding" and root and root.Parent and hrp2 and hrp2.Parent then
-					cartUnglueCharacter()
-					hrp2.CFrame = root.CFrame * cartSeatOffset(root)
-					cartGlueCharacter(root, hrp2)
-				end
-			end,
-		})
-
-		local CartSelfCollisionToggle = cartSeatTab:AddToggle("CartSelfCollision", {
-			Text = "Self Collision",
-			Default = cartDrive.SelfCollision,
-			Callback = function(state)
-				cartDrive.SelfCollision = state
-
-				if state then
-					if cartDrive.Active and cartDrive.Model then
-						local character = tbl12.Char()
-						cartApplyCollisionFilter(cartDrive.Model, character)
-					end
-				else
-					cartClearCollisionFilter()
-				end
-			end,
-		})
-
-		cartSeatTab:AddSlider("CartSeatHeight", {
-			Text = "Cart Seat Height",
-			Default = cartDrive.SeatHeight,
-			Min = 0,
-			Max = 12,
-			Rounding = 1,
-			Compact = true,
-			Callback = function(value)
-				cartDrive.SeatHeight = value
-			end,
-		})
-
-		cartSeatTab:AddSlider("CartSeatZ", {
-			Text = "Seat Offset Z (front/back)",
-			Default = cartDrive.SeatZ,
-			Min = -10,
-			Max = 10,
-			Rounding = 1,
-			Compact = true,
-			Callback = function(value)
-				cartDrive.SeatZ = value
-			end,
-		})
-
-		local CartJumpToggle = cartStuntTab:AddToggle("CartJump", {
-			Text = "Jump",
-			Default = cartDrive.Jump,
-			Callback = function(state)
-				cartDrive.Jump = state
-			end,
-		})
-
-		CartJumpToggle:AddKeyPicker("CartJumpKey", {
-			Text = "Jump",
-			Default = "Space",
-			Mode = "Hold",
-			NoUI = false,
-		})
-
-		-- AddKeyPicker returns the toggle, so the picker itself is taken from
-		-- the shared options table.
-		cartJumpKey = options.CartJumpKey
-
-		local cartJumpDeps = cartStuntTab:AddDependencyBox()
-		cartJumpDeps:SetupDependencies({ { CartJumpToggle, true } })
-
-		cartJumpDeps:AddSlider("CartJumpHeight", {
-			Text = "Car Jump Height",
-			Default = cartDrive.JumpHeight,
-			Min = 1,
-			Max = 200,
-			Rounding = 0,
-			Compact = true,
-			Callback = function(value)
-				cartDrive.JumpHeight = value
-			end,
-		})
-
-		cartStuntTab:AddDivider()
-
-		local CartGrauToggle = cartStuntTab:AddToggle("CartGrau", {
-			Text = "Grau",
-			Default = cartDrive.Grau,
-			Callback = function(state)
-				cartDrive.Grau = state
-			end,
-		})
-
-		CartGrauToggle:AddKeyPicker("CartGrauKey", {
-			Text = "Grau",
-			Default = "MB3",
-			Mode = "Hold",
-			NoUI = false,
-		})
-
-		-- AddKeyPicker returns the toggle, so the picker itself is taken from
-		-- the shared options table.
-		cartGrauKey = options.CartGrauKey
-
-		local cartGrauDeps = cartStuntTab:AddDependencyBox()
-		cartGrauDeps:SetupDependencies({ { CartGrauToggle, true } })
-
-		cartGrauDeps:AddSlider("CartGrauAngle", {
-			Text = "Grau Angle",
-			Default = cartDrive.GrauAngle,
-			Min = 5,
-			Max = 80,
-			Rounding = 0,
-			Compact = true,
-			Callback = function(value)
-				cartDrive.GrauAngle = value
-			end,
-		})
-
-		cartStuntTab:AddDivider()
-
-		local CartMasslessToggle = cartStuntTab:AddToggle("CartMassless", {
-			Text = "Cart Massless",
-			Default = cartDrive.Massless,
-			Callback = function(state)
-				cartDrive.Massless = state
-				cartApplyMassless()
-			end,
-		})
-
-		cartStuntTab:AddDivider()
-
-		local CartAirRotateToggle = cartStuntTab:AddToggle("CartAirRotate", {
-			Text = "Air Rotate",
-			Default = cartDrive.AirRotate,
-			Callback = function(state)
-				cartDrive.AirRotate = state
-			end,
-		})
-
-		CartAirRotateToggle:AddKeyPicker("CartAirRotateKey", {
-			Text = "Air Rotate",
-			Default = "LeftAlt",
-			Mode = "Hold",
-			NoUI = false,
-		})
-
-		-- AddKeyPicker returns the toggle, so the picker itself is taken from
-		-- the shared options table.
-		cartAirRotateKey = options.CartAirRotateKey
-
-		local cartAirRotateDeps = cartStuntTab:AddDependencyBox()
-		cartAirRotateDeps:SetupDependencies({ { CartAirRotateToggle, true } })
-
-		cartAirRotateDeps:AddSlider("CartAirRotateSpeed", {
-			Text = "Air Rotate Speed",
-			Default = cartDrive.AirRotateSpeed,
-			Min = 10,
-			Max = 200,
-			Rounding = 0,
-			Compact = true,
-			Callback = function(value)
-				cartDrive.AirRotateSpeed = value
-			end,
-		})
-
-		local CartHighlightToggle = cartVisualTab:AddToggle("CartHighlight", {
-			Text = "Highlight Cart",
-			Default = cartDrive.Highlight,
-			Callback = function(state)
-				cartDrive.Highlight = state
-				cartApplyHighlight()
-			end,
-		})
-
-		CartHighlightToggle:AddColorPicker("CartHighlightColor", {
-			Default = cartDrive.HighlightColor,
-			Title = "Highlight Color",
-			Callback = function(color)
-				cartDrive.HighlightColor = color
-				cartApplyHighlight()
-			end,
-		})
-
-		-- Keeps the highlight alive if the model is rebuilt by the game.
-		task.spawn(function()
-			while true do
-				if cartDrive.Highlight then
-					cartApplyHighlight()
-				end
-
-				task.wait(1)
-			end
-		end)
 
 		local HighlightBrokenParts = Experimental:AddToggle("HighlightBrokenParts", {
 			Text = "Highlight Broken Parts",
@@ -37824,7 +38364,6 @@ Escape Timer: %*]]
 				tbl12.BlackHole(workspace.Map.AlwaysHereTweenedObjects.Ocean.Object.ObjectModel:GetChildren()[22], cframe(4294967296, 2147483648, 2147483648))
 			end,
 		})
-
 	end
 
 	do
@@ -38032,7 +38571,7 @@ Escape Timer: %*]]
 		local Toggles = esp:AddTab("Toggles", "toggle-right")
 
 		Toggles:AddToggle("PlrESPT", {
-			Text = "Player ESP",
+			Text = "플레이어 ESP",
 			Default = false,
 			Callback = function(playerESP)
 				tbl8.PlayerESP = playerESP
@@ -38077,7 +38616,7 @@ Escape Timer: %*]]
 		})
 
 		Toggles:AddToggle("PCLDESPT", {
-			Text = "Server ESP [PCLD]",
+			Text = "서버 ESP {pcld}",
 			Default = false,
 			Callback = function(arg)
 				tbl12.SetRuntimeToggle("PCLDESP", arg)
@@ -38125,7 +38664,7 @@ Escape Timer: %*]]
 		})
 
 		Toggles:AddToggle("StickyESPT", {
-			Text = "Sticky ESP",
+			Text = "부착 아이템 ESP",
 			Default = false,
 			Callback = function(stickyESP)
 				tbl8.StickyESP = stickyESP
@@ -38154,7 +38693,7 @@ Escape Timer: %*]]
 		})
 
 		Toggles:AddToggle("BlackholeESPT", {
-			Text = "Blackhole ESP",
+			Text = "블랙홀 ESP",
 			Default = false,
 			Callback = function(blackholeESP)
 				tbl8.BlackholeESP = blackholeESP
@@ -38631,7 +39170,7 @@ Escape Timer: %*]]
 		local Camera = tbl15.Visual:AddRightGroupbox("Camera", "camera")
 
 		Camera:AddToggle("DisableBlurT", {
-			Text = "Disable Ragdoll Blur",
+			Text = "레그돌 블러 끄기",
 			Default = false,
 			Callback = function(arg)
 				local blur = currentCamera.Blur
@@ -38645,7 +39184,7 @@ Escape Timer: %*]]
 		Camera:AddDivider()
 
 		Camera:AddToggle("ThirdpersonT", {
-			Text = "Third Person",
+			Text = "3인칭",
 			Default = false,
 			Callback = function(arg)
 				if arg then
@@ -43073,7 +43612,7 @@ copies or substantial portions of the Software.
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORhttps://discord.gg/JD4s8wrvVH
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
@@ -43096,7 +43635,7 @@ copies or substantial portions of the Software.
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
 IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
 FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORhttps://discord.gg/JD4s8wrvVH
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
